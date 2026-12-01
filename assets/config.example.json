@@ -1,0 +1,16 @@
+{
+  "transport": "auto",
+  "http_url": "",
+  "http_token_env": "PROSPECT_MINING_MCP_TOKEN",
+  "mcp_server_root": "",
+  "server_python": "",
+  "timeout_seconds": 60,
+  "connect_timeout_seconds": 20,
+  "defaults": {
+    "strategy_tier": "balanced",
+    "max_leads": 100,
+    "enrich_depth": "standard",
+    "include_contacts": false,
+    "max_calls": 400
+  }
+}

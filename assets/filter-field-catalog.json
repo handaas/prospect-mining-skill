@@ -1,0 +1,3296 @@
+{
+  "version": "2.1",
+  "calibrated_against": "690dcb1b9c9dc8d0ff3c40eb & 690342962e32082a0cfd003a (HandaaS PaaS Live API)",
+  "total_fields": 236,
+  "verification_summary": {
+    "total": 236,
+    "verified_ok": 84,
+    "restricted_2010": 7,
+    "catalog_unverified": 145
+  },
+  "live_rules_summary": [
+    "顶层必须为 {\"must\": [...]} 或 {\"should\": [...]}，不支持扁平字段对象或顶层数组",
+    "must_not 在 PaaS 690dcb1b 会被静默忽略，所有排除条件必须写在 must 内并使用 nin / neq / not_exist",
+    "correlation_dimension 在 PaaS 690dcb1b 不起过滤作用，须拆为同级 must 条件（注意使用 236 白名单的 biddingAnncPubTimeList/patentTypeList 等带 List 字段）并配合多高筛条件组交叉验证",
+    "address 省名推荐不带后缀（普通省带“省”虽可兼容，但直辖市写 [[\"北京市\"]] 会静默返回 0 条，须写 [[\"北京\"]]；直辖市下钻区县须写三级 [[\"北京\",\"北京市\",\"海淀区\"]]，跳级写 [[\"北京\",\"海淀区\"]] 会静默返回 0 条）",
+    "690dcb1b 入参不支持 unit 键或带单位字符串（传 unit 或 \"1000万元\" 均报 2007）；全部 10 个资本/营收/年报财务字段入参实测单位均为【万元】，recruitingAvgWorkingSalary 实测为【元/月】，maxRatio 实测为【%（0–100）】；切勿将工商照面/工厂/潜客出参的【元】原值直接填入高筛",
+    "严格区分 1D eq（businessType/financingSeries/biddingRole/appClass，用 in 报 400、用 2D 静默失效）、1D in（enterpriseClassification/taxQualificationList/stdTypeList/patentTypeList/domainHomepageLayout/ecrBusinessType，用 eq 报 400）、2D eq 树（operStatus_v2/address/industriesV2/enterpriseType）与 2D in 树（certTypeList 一级分类名写错不报错而静默返回全量）",
+    "range_num、range_str_num（enterpriseScaleAlgV2 档位 0–10000、annualTurnoverAlgV2 档位 1–100000 万）与 range_date 均支持单对象双键区间 {\"gte\": ..., \"lte\": ...}",
+    "7 个 PaaS 2010 受限字段（businessTags/isHighTechEnterprise/isSpecializedAndNew/isSpecializedAndNewGiant/isGazelleEnterprise/isUnicornEnterprise/hasHomepageVerified）自动映射至实测替代方案，并在补全阶段用企业标签 669e531c 核验",
+    "默认基础清洗底座推荐携带 operStatus_v2=[[\"营业\"]] + enterpriseType neq [[\"个体户\"]] + hasMobile exist \"1\" + hasNotHighFreqContact exist \"1\"（纯全景盘点可按需关闭可触达过滤）",
+    "690dcb1b 单次同步翻页深度上限为 500 条（pageSize=50、pageIndex=1..10，pageIndex=11 报 400）；501–1,000 条支持互斥分片或异步导出，> 1,000 条全量交付自动通过高筛条件组创建任务（690460c0）→ 高筛条件组获取名单（6909ea11）查询导出进度并下载清单（≤100,000 条）"
+  ],
+  "verified_enums": {
+    "operStatus_v2_top": [
+      "营业",
+      "吊销",
+      "注销",
+      "其他"
+    ],
+    "enterpriseType_top": [
+      "港、澳、台",
+      "个体户",
+      "国有",
+      "民营",
+      "农资",
+      "外资",
+      "其他"
+    ],
+    "industriesV2_top": [
+      "农、林、牧、渔业",
+      "采矿业",
+      "制造业",
+      "电力、热力、燃气及水生产和供应业",
+      "建筑业",
+      "批发和零售业",
+      "交通运输、仓储和邮政业",
+      "住宿和餐饮业",
+      "信息传输、软件和信息技术服务业",
+      "金融业",
+      "房地产业",
+      "租赁和商务服务业",
+      "科学研究和技术服务业",
+      "水利、环境和公共设施管理业",
+      "居民服务、修理和其他服务业",
+      "教育",
+      "卫生和社会工作",
+      "文化、体育和娱乐业",
+      "公共管理、社会保障和社会组织",
+      "国际组织"
+    ],
+    "businessType": [
+      "toB",
+      "toC"
+    ],
+    "enterpriseClassification": [
+      "销售型",
+      "生产型"
+    ],
+    "financingSeries": [
+      "种子轮",
+      "天使轮",
+      "Pre-A轮",
+      "A轮",
+      "Pre-B轮",
+      "B轮",
+      "Pre-C轮",
+      "C轮",
+      "Pre-D轮",
+      "D轮",
+      "Pre-E轮",
+      "E轮",
+      "E轮以后",
+      "已退市",
+      "IPO",
+      "定向增发",
+      "并购",
+      "战略投资",
+      "新三板",
+      "上市",
+      "其它"
+    ],
+    "biddingRole_buyer_leaves": [
+      "招标单位",
+      "采购人",
+      "招标人",
+      "采购单位",
+      "医院名称",
+      "比选人"
+    ],
+    "biddingRole_winner_leaves": [
+      "中标单位",
+      "中标供应商",
+      "成交供应商",
+      "中标人",
+      "生产企业",
+      "成交单位",
+      "成交人",
+      "中标（成交）供应商",
+      "预中标单位",
+      "预中标供应商",
+      "预中标人"
+    ],
+    "biddingAnncTypeList": [
+      "招标预告",
+      "招标公告",
+      "邀请招标公告",
+      "竞争性谈判公告",
+      "竞争性磋商公告",
+      "询价公告",
+      "资格预审公告",
+      "澄清答疑公告",
+      "单一来源公告",
+      "更正公告",
+      "中标预告",
+      "中标公告",
+      "成交公告",
+      "合同公告",
+      "废标终止公告"
+    ],
+    "patentTypeList": [
+      "发明申请",
+      "发明授权",
+      "实用新型",
+      "外观设计"
+    ],
+    "stdTypeList": [
+      "国家标准",
+      "行业标准",
+      "团体标准"
+    ],
+    "domainHomepageLayout": [
+      "英文版本",
+      "400电话",
+      "社交网络",
+      "app下载",
+      "加入我们",
+      "申请试用",
+      "招商",
+      "解决方案模块"
+    ],
+    "ecrBusinessType": [
+      "进出口货物收发货人",
+      "报关企业",
+      "报关企业分支机构",
+      "临时注册登记单位",
+      "特殊监管区双重身份企业",
+      "进出境运输工具负责人",
+      "无进出口经营权的加工生产企业",
+      "保税仓库",
+      "无报关权的其他企业",
+      "出口监管仓库",
+      "进出口收发货人分支机构"
+    ],
+    "ecrCreditType": [
+      "一般信用企业",
+      "AEO一般认证企业",
+      "失信企业",
+      "AEO高级认证企业"
+    ],
+    "taxQualificationList": [
+      "一般纳税人",
+      "非一般纳税人",
+      "一般纳税人转登记小规模纳税人",
+      "辅导期增值税一般纳税人",
+      "按征收率征收增值税小规模纳税人",
+      "按适用税率征收增值税小规模纳税人",
+      "增值税汇总纳税企业",
+      "出口退(免)税企业",
+      "外商投资企业",
+      "高新技术产业企业",
+      "小型微利企业",
+      "小规模纳税人"
+    ],
+    "certTypeList_common": {
+      "高新技术企业": [
+        "高新技术企业",
+        "高新技术企业"
+      ],
+      "科技型中小企业": [
+        "科技型中小企业",
+        "科技型中小企业"
+      ],
+      "ISO9001": [
+        "管理体系认证",
+        "质量管理体系认证(ISO9001)"
+      ],
+      "ISO13485医疗器械": [
+        "管理体系认证",
+        "医疗器械质量管理体系认证"
+      ],
+      "医疗器械生产许可": [
+        "食药资质",
+        "医疗器械生产许可证(许可)"
+      ],
+      "医疗器械生产备案": [
+        "食药资质",
+        "医疗器械生产企业(备案)"
+      ],
+      "国产医疗器械注册": [
+        "食药资质",
+        "国产医疗器械产品(注册)"
+      ],
+      "CCC强制认证": [
+        "CCC"
+      ],
+      "两化融合管理体系": [
+        "两化融合管理体系",
+        "两化融合管理体系"
+      ],
+      "建筑业企业资质": [
+        "建筑资质",
+        "建筑业企业资质"
+      ]
+    }
+  },
+  "fields": {
+    "360CitedNo": {
+      "field": "360CitedNo",
+      "cn_name": "360收录量",
+      "category": "官网与数字化推广",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "页",
+      "live_status": "catalog_unverified",
+      "note": "网站内容体量"
+    },
+    "ICPListNumber": {
+      "field": "ICPListNumber",
+      "cn_name": "ICP备案域名数量",
+      "category": "官网与数字化推广",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "个",
+      "live_status": "catalog_unverified",
+      "note": "多站点数字化规模"
+    },
+    "LicenseBeginDateList": {
+      "field": "LicenseBeginDateList",
+      "cn_name": "许可生效日期",
+      "category": "资质荣誉与资本",
+      "op_mode": "range_date",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "YYYY-MM-DD",
+      "live_status": "catalog_unverified",
+      "note": "注意首字母大写 L"
+    },
+    "LicenseEndDateList": {
+      "field": "LicenseEndDateList",
+      "cn_name": "许可截止日期",
+      "category": "资质荣誉与资本",
+      "op_mode": "range_date",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "YYYY-MM-DD",
+      "live_status": "catalog_unverified",
+      "note": "注意首字母大写 L"
+    },
+    "W3CDeviate": {
+      "field": "W3CDeviate",
+      "cn_name": "网站W3C偏离度",
+      "category": "官网与数字化推广",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "技术规范指标"
+    },
+    "address": {
+      "field": "address",
+      "cn_name": "注册地区(省市树)",
+      "category": "区域与地址",
+      "op_mode": "tree_eq_2d",
+      "allowed_ops": [
+        "eq",
+        "neq"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "省名推荐不带后缀（普通省带“省”虽可兼容，但直辖市必须短名 [[\"北京\"]]，写 [[\"北京市\"]] 静默返回 0 条；直辖市区县须写三级 [[\"北京\",\"北京市\",\"海淀区\"]]，跳级写 [[\"北京\",\"海淀区\"]] 静默返回 0 条）"
+    },
+    "addressValue": {
+      "field": "addressValue",
+      "cn_name": "注册详细地址文本",
+      "category": "区域与地址",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "支持园区/街道关键词如 [\"科技园\"]，或 nin [\"多照\"] 排除集群注册"
+    },
+    "alterDateList": {
+      "field": "alterDateList",
+      "cn_name": "工商变更日期",
+      "category": "基础工商与状态",
+      "op_mode": "range_date",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "YYYY-MM-DD",
+      "live_status": "catalog_unverified",
+      "note": "按最近变更时间筛选活跃主体"
+    },
+    "annualTurnoverAlgV2": {
+      "field": "annualTurnoverAlgV2",
+      "cn_name": "算法估算年营业额",
+      "category": "资本与规模营收",
+      "op_mode": "range_str_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "万元",
+      "live_status": "verified_ok",
+      "note": "实测单位【万元】的字符串数值，档位 1/5/10/50/100/500/1000/5000/10000/50000/100000"
+    },
+    "anomalyRemoveReason": {
+      "field": "anomalyRemoveReason",
+      "cn_name": "经营异常移出原因",
+      "category": "基础工商与状态",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "按移出原因文本筛选"
+    },
+    "appAvgRate": {
+      "field": "appAvgRate",
+      "cn_name": "App平均评分",
+      "category": "官网与数字化推广",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "分",
+      "live_status": "catalog_unverified",
+      "note": "评分范围"
+    },
+    "appClass": {
+      "field": "appClass",
+      "cn_name": "App分类",
+      "category": "官网与数字化推广",
+      "op_mode": "enum_eq_1d",
+      "allowed_ops": [
+        "eq",
+        "neq"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "实测必须用 1D eq（如 [\"办公\"]），用 in 返回 400"
+    },
+    "appDescList": {
+      "field": "appDescList",
+      "cn_name": "App简介描述",
+      "category": "官网与数字化推广",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "App 功能关键词"
+    },
+    "appNames": {
+      "field": "appNames",
+      "cn_name": "App名称",
+      "category": "官网与数字化推广",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "App 名称关键词"
+    },
+    "appNumber": {
+      "field": "appNumber",
+      "cn_name": "移动App数量",
+      "category": "官网与数字化推广",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "个",
+      "live_status": "catalog_unverified",
+      "note": "数量范围"
+    },
+    "appPublishTime": {
+      "field": "appPublishTime",
+      "cn_name": "App发布时间",
+      "category": "官网与数字化推广",
+      "op_mode": "range_date",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "YYYY-MM-DD",
+      "live_status": "catalog_unverified",
+      "note": "日期范围"
+    },
+    "appStores": {
+      "field": "appStores",
+      "cn_name": "App上架应用商店",
+      "category": "官网与数字化推广",
+      "op_mode": "enum_in_1d",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "如 [\"华为应用市场\",\"小米应用商店\"]"
+    },
+    "appTotalDownloadCount": {
+      "field": "appTotalDownloadCount",
+      "cn_name": "App累计下载量",
+      "category": "官网与数字化推广",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "次",
+      "live_status": "catalog_unverified",
+      "note": "C端/平台体量"
+    },
+    "appUpgradeTime": {
+      "field": "appUpgradeTime",
+      "cn_name": "App最近更新时间",
+      "category": "官网与数字化推广",
+      "op_mode": "range_date",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "YYYY-MM-DD",
+      "live_status": "catalog_unverified",
+      "note": "活跃维护信号"
+    },
+    "arAddress": {
+      "field": "arAddress",
+      "cn_name": "年报通信地址",
+      "category": "区域与地址",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "可与 addressValue 做 should 联合定位园区企业"
+    },
+    "arInsuranceNumber": {
+      "field": "arInsuranceNumber",
+      "cn_name": "年报参保人数",
+      "category": "资本与规模营收",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "人",
+      "live_status": "verified_ok",
+      "note": "高可信度真实在岗规模指标，如 {\"gte\": 20}"
+    },
+    "arYearList": {
+      "field": "arYearList",
+      "cn_name": "年报年度列表",
+      "category": "基础工商与状态",
+      "op_mode": "enum_in_1d",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "年",
+      "live_status": "catalog_unverified",
+      "note": "如 [\"2023\",\"2022\"]"
+    },
+    "associateContactTypeList": {
+      "field": "associateContactTypeList",
+      "cn_name": "关联联系方式类型",
+      "category": "触达可用性过滤",
+      "op_mode": "enum_in_1d",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "如 [\"手机\",\"固话\",\"邮箱\"]"
+    },
+    "avgErrorRate": {
+      "field": "avgErrorRate",
+      "cn_name": "网站平均错误率",
+      "category": "官网与数字化推广",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "%",
+      "live_status": "catalog_unverified",
+      "note": "站点质量指标"
+    },
+    "avgResponseTime": {
+      "field": "avgResponseTime",
+      "cn_name": "网站平均响应耗时",
+      "category": "官网与数字化推广",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "ms",
+      "live_status": "catalog_unverified",
+      "note": "站点性能指标"
+    },
+    "baiduCitedNo": {
+      "field": "baiduCitedNo",
+      "cn_name": "百度收录量",
+      "category": "官网与数字化推广",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "页",
+      "live_status": "catalog_unverified",
+      "note": "网站内容体量"
+    },
+    "benefitList": {
+      "field": "benefitList",
+      "cn_name": "企业福利标签",
+      "category": "招聘扩产信号",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "如 [\"五险一金\",\"包吃住\",\"班车\"]"
+    },
+    "biddingAnncPubTimeList": {
+      "field": "biddingAnncPubTimeList",
+      "cn_name": "招投标发布日期",
+      "category": "招投标与采购",
+      "op_mode": "range_date",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "YYYY-MM-DD",
+      "live_status": "verified_ok",
+      "note": "与 biddingAnncTitleList 同级写入 must 生效，如 {\"gte\":\"2024-01-01\"}"
+    },
+    "biddingAnncTitleList": {
+      "field": "biddingAnncTitleList",
+      "cn_name": "招投标公告标题",
+      "category": "招投标与采购",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "精准命中历史采购标的；与 biddingRole、biddingAnncPubTimeList 作为同级 must 组合"
+    },
+    "biddingAnncTypeList": {
+      "field": "biddingAnncTypeList",
+      "cn_name": "招投标公告类型",
+      "category": "招投标与采购",
+      "op_mode": "enum_in_1d",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "如 [\"招标公告\",\"中标公告\",\"成交公告\"]"
+    },
+    "biddingRole": {
+      "field": "biddingRole",
+      "cn_name": "招投标参与角色",
+      "category": "招投标与采购",
+      "op_mode": "enum_eq_1d",
+      "allowed_ops": [
+        "eq",
+        "neq"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "实测必须用 1D eq 叶节点如 [\"招标单位\",\"采购单位\",\"采购人\",\"招标人\"] 或 [\"中标单位\"]（in 报 400，2D 静默失效！）"
+    },
+    "branchOfficeNumber": {
+      "field": "branchOfficeNumber",
+      "cn_name": "分支机构数量",
+      "category": "基础工商与状态",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "家",
+      "live_status": "catalog_unverified",
+      "note": "反映多地布局规模，如 {\"gte\": 3}"
+    },
+    "brandCount": {
+      "field": "brandCount",
+      "cn_name": "品牌数量",
+      "category": "品牌电商与展会",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "个",
+      "live_status": "catalog_unverified",
+      "note": "数量范围"
+    },
+    "brandIndustryList": {
+      "field": "brandIndustryList",
+      "cn_name": "品牌所属行业",
+      "category": "品牌电商与展会",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "品牌行业标签"
+    },
+    "brandNameList": {
+      "field": "brandNameList",
+      "cn_name": "品牌名称列表",
+      "category": "品牌电商与展会",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "品牌名关键词"
+    },
+    "brandProductList": {
+      "field": "brandProductList",
+      "cn_name": "品牌主营产品",
+      "category": "品牌电商与展会",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "实测 code=10000 但召回极稀（如 [\"锂电池\"] 返回 0），业务词优先用 businessKeywords/desc/goodsNameList"
+    },
+    "business": {
+      "field": "business",
+      "cn_name": "经营范围",
+      "category": "基础工商与状态",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "工商登记经营范围，覆盖面广但噪声相对较高，建议搭配排噪词"
+    },
+    "businessKeywords": {
+      "field": "businessKeywords",
+      "cn_name": "核心业务关键词",
+      "category": "业务与产品词",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "实测 PaaS 690dcb1b 最核心的业务词字段，替代受限的 businessTags"
+    },
+    "businessTags": {
+      "field": "businessTags",
+      "cn_name": "企业业务标签",
+      "category": "业务与产品词",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "restricted_2010",
+      "note": "实测 PaaS 690dcb1b 返回 2010 受限！自动改用 businessKeywords + desc + goodsNameList"
+    },
+    "businessType": {
+      "field": "businessType",
+      "cn_name": "客户类型(toB/toC)",
+      "category": "业务与产品词",
+      "op_mode": "enum_eq_1d",
+      "allowed_ops": [
+        "eq",
+        "neq"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "实测必须用 1D eq [\"toB\"]（in 返回 400，2D [[\"toB\"]] 静默失效！）"
+    },
+    "calPatentLegalStatusList": {
+      "field": "calPatentLegalStatusList",
+      "cn_name": "专利法律状态",
+      "category": "知识产权与标准",
+      "op_mode": "enum_in_1d",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "如 [\"授权\",\"公开\",\"实质审查的生效\"]"
+    },
+    "certAuthorityList": {
+      "field": "certAuthorityList",
+      "cn_name": "发证机构",
+      "category": "资质荣誉与资本",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "发证机构关键词"
+    },
+    "certExpireTimeList": {
+      "field": "certExpireTimeList",
+      "cn_name": "证书有效期截止日期",
+      "category": "资质荣誉与资本",
+      "op_mode": "range_date",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "YYYY-MM-DD",
+      "live_status": "catalog_unverified",
+      "note": "筛查近期将到期证书"
+    },
+    "certFirstPublishTime": {
+      "field": "certFirstPublishTime",
+      "cn_name": "首次发证日期",
+      "category": "资质荣誉与资本",
+      "op_mode": "range_date",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "YYYY-MM-DD",
+      "live_status": "catalog_unverified",
+      "note": "日期区间"
+    },
+    "certIdList": {
+      "field": "certIdList",
+      "cn_name": "证书编号",
+      "category": "资质荣誉与资本",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "证书编号匹配"
+    },
+    "certLastPublishTime": {
+      "field": "certLastPublishTime",
+      "cn_name": "最近发证日期",
+      "category": "资质荣誉与资本",
+      "op_mode": "range_date",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "YYYY-MM-DD",
+      "live_status": "catalog_unverified",
+      "note": "日期区间"
+    },
+    "certNameList": {
+      "field": "certNameList",
+      "cn_name": "资质证书名称(建筑类二级树)",
+      "category": "资质荣誉与资本",
+      "op_mode": "tree_in_2d",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "实测 1D in 返回 400；字典中为建筑类二级树，使用 2D 路径前建议小样本预览确认"
+    },
+    "certNumber": {
+      "field": "certNumber",
+      "cn_name": "证书总数",
+      "category": "资质荣誉与资本",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "本",
+      "live_status": "catalog_unverified",
+      "note": "证书数量下限"
+    },
+    "certNumberThisYear": {
+      "field": "certNumberThisYear",
+      "cn_name": "今年新增证书数",
+      "category": "资质荣誉与资本",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "本",
+      "live_status": "catalog_unverified",
+      "note": "当年拿证活跃度"
+    },
+    "certStaffMajorList": {
+      "field": "certStaffMajorList",
+      "cn_name": "注册人员专业",
+      "category": "资质荣誉与资本",
+      "op_mode": "enum_in_1d",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "如 [\"建筑工程\",\"机电工程\"]"
+    },
+    "certStaffTypeList": {
+      "field": "certStaffTypeList",
+      "cn_name": "注册人员资格类别",
+      "category": "资质荣誉与资本",
+      "op_mode": "enum_in_1d",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "如 [\"一级注册建造师\",\"注册监理工程师\"]"
+    },
+    "certStandardList": {
+      "field": "certStandardList",
+      "cn_name": "证书标准",
+      "category": "资质荣誉与资本",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "如 ISO13485、IATF16949"
+    },
+    "certTypeList": {
+      "field": "certTypeList",
+      "cn_name": "资质证书类型(二级树)",
+      "category": "资质荣誉与资本",
+      "op_mode": "tree_in_2d",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "极强大！必须精确匹配二级树，如 [[\"高新技术企业\",\"高新技术企业\"]]、[[\"管理体系认证\",\"质量管理体系认证(ISO9001)\"]]；注意一级分类名写错不会报错，而是静默返回全量"
+    },
+    "certTypeListLastSixMonth": {
+      "field": "certTypeListLastSixMonth",
+      "cn_name": "近6个月新增证书类型",
+      "category": "资质荣誉与资本",
+      "op_mode": "tree_in_2d",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "二级树结构同 certTypeList"
+    },
+    "certTypeListLastThreeMonth": {
+      "field": "certTypeListLastThreeMonth",
+      "cn_name": "近3个月新增证书类型",
+      "category": "资质荣誉与资本",
+      "op_mode": "tree_in_2d",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "二级树结构同 certTypeList"
+    },
+    "contactPositionRelates": {
+      "field": "contactPositionRelates",
+      "cn_name": "联系人部门与职级树",
+      "category": "触达可用性过滤",
+      "op_mode": "tree_in_2d",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "如采购部/研发部/高管"
+    },
+    "contactPositions": {
+      "field": "contactPositions",
+      "cn_name": "联系人职级",
+      "category": "触达可用性过滤",
+      "op_mode": "enum_in_1d",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "如 [\"高管\",\"主管\"]"
+    },
+    "contactSource": {
+      "field": "contactSource",
+      "cn_name": "联系方式来源(二级树)",
+      "category": "触达可用性过滤",
+      "op_mode": "tree_in_2d",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "如 [[\"年报\",\"2023年年报\"],[\"官网\",\"官网\"]]"
+    },
+    "crName": {
+      "field": "crName",
+      "cn_name": "作品著作权名称",
+      "category": "知识产权与标准",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "名称关键词"
+    },
+    "crNumber": {
+      "field": "crNumber",
+      "cn_name": "作品著作权数量",
+      "category": "知识产权与标准",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "件",
+      "live_status": "catalog_unverified",
+      "note": "数量范围"
+    },
+    "deactivateDate": {
+      "field": "deactivateDate",
+      "cn_name": "注销日期",
+      "category": "基础工商与状态",
+      "op_mode": "range_date",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "YYYY-MM-DD",
+      "live_status": "catalog_unverified",
+      "note": "风险排查字段"
+    },
+    "deactivateReason": {
+      "field": "deactivateReason",
+      "cn_name": "注销原因",
+      "category": "基础工商与状态",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "风险排查字段"
+    },
+    "desc": {
+      "field": "desc",
+      "cn_name": "企业简介",
+      "category": "基础工商与状态",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "极佳的主营业务语义筛选字段"
+    },
+    "domainAge": {
+      "field": "domainAge",
+      "cn_name": "域名年龄",
+      "category": "官网与数字化推广",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "年",
+      "live_status": "catalog_unverified",
+      "note": "数字化经营年限"
+    },
+    "domainDesc": {
+      "field": "domainDesc",
+      "cn_name": "官网描述(Description)",
+      "category": "官网与数字化推广",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "实测生效，业务自述摘要"
+    },
+    "domainExpireDate": {
+      "field": "domainExpireDate",
+      "cn_name": "域名到期日期",
+      "category": "官网与数字化推广",
+      "op_mode": "range_date",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "YYYY-MM-DD",
+      "live_status": "catalog_unverified",
+      "note": "域名续费周期"
+    },
+    "domainHomepageLayout": {
+      "field": "domainHomepageLayout",
+      "cn_name": "官网页面功能模块",
+      "category": "官网与数字化推广",
+      "op_mode": "enum_in_1d",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "实测必须用 in [\"解决方案模块\",\"英文版本\",\"申请试用\",\"招商\"]（eq 返回 400）"
+    },
+    "domainKeywords": {
+      "field": "domainKeywords",
+      "cn_name": "官网关键词(Keywords)",
+      "category": "官网与数字化推广",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "实测生效，SEO 核心业务词"
+    },
+    "domainServiceOnLineList": {
+      "field": "domainServiceOnLineList",
+      "cn_name": "官网在线客服工具",
+      "category": "官网与数字化推广",
+      "op_mode": "enum_in_1d",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "如 [\"美洽\",\"商桥\",\"53KF\",\"企业微信\"]"
+    },
+    "domainTechnologies": {
+      "field": "domainTechnologies",
+      "cn_name": "网站前端技术栈",
+      "category": "官网与数字化推广",
+      "op_mode": "enum_in_1d",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "如 [\"HTML5\",\"CSS3\"]"
+    },
+    "domainTitle": {
+      "field": "domainTitle",
+      "cn_name": "官网标题(Title)",
+      "category": "官网与数字化推广",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "实测生效，极高精准度的主营业务自述"
+    },
+    "ecShopAvgRates": {
+      "field": "ecShopAvgRates",
+      "cn_name": "店铺平均评分",
+      "category": "品牌电商与展会",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "分",
+      "live_status": "catalog_unverified",
+      "note": "店铺口碑"
+    },
+    "ecShopBrands": {
+      "field": "ecShopBrands",
+      "cn_name": "电商店铺品牌",
+      "category": "品牌电商与展会",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "电商品牌匹配"
+    },
+    "ecShopEarliestFoundTime": {
+      "field": "ecShopEarliestFoundTime",
+      "cn_name": "最早开店时间",
+      "category": "品牌电商与展会",
+      "op_mode": "range_date",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "YYYY-MM-DD",
+      "live_status": "catalog_unverified",
+      "note": "电商经营资历"
+    },
+    "ecShopItemCategories": {
+      "field": "ecShopItemCategories",
+      "cn_name": "电商商品类目",
+      "category": "品牌电商与展会",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "商品类目匹配"
+    },
+    "ecShopItemCount": {
+      "field": "ecShopItemCount",
+      "cn_name": "电商在售商品总数",
+      "category": "品牌电商与展会",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "件",
+      "live_status": "catalog_unverified",
+      "note": "SKU 数量"
+    },
+    "ecShopNameList": {
+      "field": "ecShopNameList",
+      "cn_name": "电商店铺名称",
+      "category": "品牌电商与展会",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "店铺名关键词"
+    },
+    "ecShopNumber": {
+      "field": "ecShopNumber",
+      "cn_name": "电商店铺数量",
+      "category": "品牌电商与展会",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "家",
+      "live_status": "catalog_unverified",
+      "note": "电商布局规模"
+    },
+    "ecShopProducts": {
+      "field": "ecShopProducts",
+      "cn_name": "电商在售商品",
+      "category": "品牌电商与展会",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "实测生效，适合 1688 源头厂与消费品牌筛选"
+    },
+    "ecSources": {
+      "field": "ecSources",
+      "cn_name": "电商平台来源",
+      "category": "品牌电商与展会",
+      "op_mode": "enum_in_1d",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "如 [\"天猫\",\"京东\",\"1688\"]"
+    },
+    "ecrBusinessType": {
+      "field": "ecrBusinessType",
+      "cn_name": "海关经营类别",
+      "category": "资质荣誉与资本",
+      "op_mode": "enum_in_1d",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "实测必须用 in [\"进出口货物收发货人\"]（eq 返回 400）"
+    },
+    "ecrCreditType": {
+      "field": "ecrCreditType",
+      "cn_name": "海关信用等级",
+      "category": "资质荣誉与资本",
+      "op_mode": "enum_in_1d",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "如 [\"AEO高级认证企业\",\"AEO一般认证企业\"]"
+    },
+    "ecrIndustry": {
+      "field": "ecrIndustry",
+      "cn_name": "海关注册行业",
+      "category": "资质荣誉与资本",
+      "op_mode": "enum_in_1d",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "海关行业分类"
+    },
+    "emailSourceList": {
+      "field": "emailSourceList",
+      "cn_name": "邮箱来源",
+      "category": "触达可用性过滤",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "来源筛选"
+    },
+    "enterpriseClassification": {
+      "field": "enterpriseClassification",
+      "cn_name": "经营模式(生产型/销售型)",
+      "category": "业务与产品词",
+      "op_mode": "enum_in_1d",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "实测必须用 in [\"生产型\"] 或 nin [\"销售型\"]（eq 返回 400），区分终端制造厂与贸易商的利器！"
+    },
+    "enterpriseScaleAlgV2": {
+      "field": "enterpriseScaleAlgV2",
+      "cn_name": "算法估算人员规模",
+      "category": "资本与规模营收",
+      "op_mode": "range_str_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "人",
+      "live_status": "verified_ok",
+      "note": "字符串数值范围，支持单对象双键 {\"gte\":\"100\",\"lte\":\"500\"}"
+    },
+    "enterpriseTmAddressChange": {
+      "field": "enterpriseTmAddressChange",
+      "cn_name": "商标地址是否变更",
+      "category": "基础工商与状态",
+      "op_mode": "exist_bool",
+      "allowed_ops": [
+        "exist",
+        "not_exist"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "地址迁移信号"
+    },
+    "enterpriseType": {
+      "field": "enterpriseType",
+      "cn_name": "企业类型",
+      "category": "基础工商与状态",
+      "op_mode": "tree_eq_2d",
+      "allowed_ops": [
+        "eq",
+        "neq"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "常用 neq [[\"个体户\"]] 排除个体户，一级枚举：民营/国有/外资/农资/港、澳、台/个体户/其他"
+    },
+    "fairBeginTime": {
+      "field": "fairBeginTime",
+      "cn_name": "展会开始日期",
+      "category": "品牌电商与展会",
+      "op_mode": "range_date",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "YYYY-MM-DD",
+      "live_status": "catalog_unverified",
+      "note": "筛选近期参展活跃企业"
+    },
+    "fairName": {
+      "field": "fairName",
+      "cn_name": "展会名称",
+      "category": "品牌电商与展会",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "实测 in [\"高交会\",\"光博会\",\"电池\"] 精准锁定行业展商"
+    },
+    "fairTimes": {
+      "field": "fairTimes",
+      "cn_name": "历史参展次数",
+      "category": "品牌电商与展会",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "场",
+      "live_status": "verified_ok",
+      "note": "实测 gte:2 生效"
+    },
+    "filingAuditTimeList": {
+      "field": "filingAuditTimeList",
+      "cn_name": "ICP备案审核日期",
+      "category": "官网与数字化推广",
+      "op_mode": "range_date",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "YYYY-MM-DD",
+      "live_status": "catalog_unverified",
+      "note": "建站/新业务上线时间"
+    },
+    "financingNumber": {
+      "field": "financingNumber",
+      "cn_name": "融资次数",
+      "category": "资质荣誉与资本",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "次",
+      "live_status": "catalog_unverified",
+      "note": "融资活跃度"
+    },
+    "financingSeries": {
+      "field": "financingSeries",
+      "cn_name": "最新融资轮次",
+      "category": "资质荣誉与资本",
+      "op_mode": "enum_eq_1d",
+      "allowed_ops": [
+        "eq",
+        "neq"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "实测必须用 1D eq [\"A轮\",\"B轮\"]（in 返回 400，2D 静默失效！）"
+    },
+    "financingYears": {
+      "field": "financingYears",
+      "cn_name": "融资年份",
+      "category": "资质荣誉与资本",
+      "op_mode": "enum_in_1d",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "年",
+      "live_status": "catalog_unverified",
+      "note": "如 [\"2023\",\"2024\"]"
+    },
+    "formerNames": {
+      "field": "formerNames",
+      "cn_name": "曾用名",
+      "category": "基础工商与状态",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "匹配企业历史曾用名"
+    },
+    "foundTime": {
+      "field": "foundTime",
+      "cn_name": "成立日期",
+      "category": "基础工商与状态",
+      "op_mode": "range_date",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "YYYY-MM-DD",
+      "live_status": "verified_ok",
+      "note": "支持双键区间 {\"gte\":\"2015-01-01\",\"lte\":\"2024-12-31\"}"
+    },
+    "goodsNameList": {
+      "field": "goodsNameList",
+      "cn_name": "企业产品名称列表",
+      "category": "业务与产品词",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "高召回产品名匹配，适合定位制造/硬件/耗材厂"
+    },
+    "goodsNumber": {
+      "field": "goodsNumber",
+      "cn_name": "产品数量",
+      "category": "业务与产品词",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "个",
+      "live_status": "catalog_unverified",
+      "note": "产品 SKU 丰富度"
+    },
+    "hasAlter": {
+      "field": "hasAlter",
+      "cn_name": "是否有工商变更",
+      "category": "基础工商与状态",
+      "op_mode": "exist_bool",
+      "allowed_ops": [
+        "exist",
+        "not_exist"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "exist:\"1\""
+    },
+    "hasAnnualReport": {
+      "field": "hasAnnualReport",
+      "cn_name": "是否有年报",
+      "category": "基础工商与状态",
+      "op_mode": "exist_bool",
+      "allowed_ops": [
+        "exist",
+        "not_exist"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "exist:\"1\" 筛出持续合规报送年报企业"
+    },
+    "hasApplication": {
+      "field": "hasApplication",
+      "cn_name": "是否有移动App",
+      "category": "官网与数字化推广",
+      "op_mode": "exist_bool",
+      "allowed_ops": [
+        "exist",
+        "not_exist"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "exist:\"1\""
+    },
+    "hasAssociateContact": {
+      "field": "hasAssociateContact",
+      "cn_name": "是否含关联联系方式",
+      "category": "触达可用性过滤",
+      "op_mode": "exist_bool",
+      "allowed_ops": [
+        "exist",
+        "not_exist"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "exist/not_exist"
+    },
+    "hasBidding": {
+      "field": "hasBidding",
+      "cn_name": "是否有招投标记录",
+      "category": "招投标与采购",
+      "op_mode": "exist_bool",
+      "allowed_ops": [
+        "exist",
+        "not_exist"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "实测 exist:\"1\" 生效"
+    },
+    "hasBrand": {
+      "field": "hasBrand",
+      "cn_name": "是否有品牌资产",
+      "category": "品牌电商与展会",
+      "op_mode": "exist_bool",
+      "allowed_ops": [
+        "exist",
+        "not_exist"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "实测 exist:\"1\" 生效"
+    },
+    "hasCR": {
+      "field": "hasCR",
+      "cn_name": "是否有作品著作权",
+      "category": "知识产权与标准",
+      "op_mode": "exist_bool",
+      "allowed_ops": [
+        "exist",
+        "not_exist"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "exist:\"1\""
+    },
+    "hasCalInvestment": {
+      "field": "hasCalInvestment",
+      "cn_name": "是否有对外控股/投资(计算)",
+      "category": "资质荣誉与资本",
+      "op_mode": "exist_bool",
+      "allowed_ops": [
+        "exist",
+        "not_exist"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "exist:\"1\""
+    },
+    "hasCertificate": {
+      "field": "hasCertificate",
+      "cn_name": "是否有资质证书",
+      "category": "资质荣誉与资本",
+      "op_mode": "exist_bool",
+      "allowed_ops": [
+        "exist",
+        "not_exist"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "实测 exist:\"1\" 生效"
+    },
+    "hasDomainHttps": {
+      "field": "hasDomainHttps",
+      "cn_name": "官网是否启用HTTPS",
+      "category": "官网与数字化推广",
+      "op_mode": "exist_bool",
+      "allowed_ops": [
+        "exist",
+        "not_exist"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "IT 安全合规信号"
+    },
+    "hasDomainServiceOnLine": {
+      "field": "hasDomainServiceOnLine",
+      "cn_name": "官网是否有在线客服",
+      "category": "官网与数字化推广",
+      "op_mode": "exist_bool",
+      "allowed_ops": [
+        "exist",
+        "not_exist"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "线上获客活跃信号"
+    },
+    "hasECRCreditRating": {
+      "field": "hasECRCreditRating",
+      "cn_name": "是否有海关备案/信用",
+      "category": "资质荣誉与资本",
+      "op_mode": "exist_bool",
+      "allowed_ops": [
+        "exist",
+        "not_exist"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "实测 exist:\"1\" 生效，外贸/出海客户核心标识"
+    },
+    "hasEmail": {
+      "field": "hasEmail",
+      "cn_name": "是否有公开邮箱",
+      "category": "触达可用性过滤",
+      "op_mode": "exist_bool",
+      "allowed_ops": [
+        "exist",
+        "not_exist"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "实测 exist:\"1\" 生效"
+    },
+    "hasFair": {
+      "field": "hasFair",
+      "cn_name": "是否有参展记录",
+      "category": "品牌电商与展会",
+      "op_mode": "exist_bool",
+      "allowed_ops": [
+        "exist",
+        "not_exist"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "实测 exist:\"1\" 生效，参展企业通常市场投入积极"
+    },
+    "hasGoods": {
+      "field": "hasGoods",
+      "cn_name": "是否有产品信息",
+      "category": "业务与产品词",
+      "op_mode": "exist_bool",
+      "allowed_ops": [
+        "exist",
+        "not_exist"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "exist:\"1\""
+    },
+    "hasHighFreqContact": {
+      "field": "hasHighFreqContact",
+      "cn_name": "是否含高频代账号码",
+      "category": "触达可用性过滤",
+      "op_mode": "exist_bool",
+      "allowed_ops": [
+        "exist",
+        "not_exist"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "反选/过滤代理记账干扰"
+    },
+    "hasHomepageVerified": {
+      "field": "hasHomepageVerified",
+      "cn_name": "官网是否已核验",
+      "category": "官网与数字化推广",
+      "op_mode": "exist_bool",
+      "allowed_ops": [
+        "exist",
+        "not_exist"
+      ],
+      "unit": "",
+      "live_status": "restricted_2010",
+      "note": "实测 PaaS 690dcb1b 返回 2010！改用 hasICP exist:\"1\""
+    },
+    "hasICP": {
+      "field": "hasICP",
+      "cn_name": "是否有ICP备案网站",
+      "category": "官网与数字化推广",
+      "op_mode": "exist_bool",
+      "allowed_ops": [
+        "exist",
+        "not_exist"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "实测 exist:\"1\" 生效，替代受限的 hasHomepageVerified"
+    },
+    "hasInvestment": {
+      "field": "hasInvestment",
+      "cn_name": "是否有对外投资",
+      "category": "资质荣誉与资本",
+      "op_mode": "exist_bool",
+      "allowed_ops": [
+        "exist",
+        "not_exist"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "实测 exist:\"1\" 生效"
+    },
+    "hasInvoiceBank": {
+      "field": "hasInvoiceBank",
+      "cn_name": "是否有开票银行信息",
+      "category": "资本与规模营收",
+      "op_mode": "exist_bool",
+      "allowed_ops": [
+        "exist",
+        "not_exist"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "exist:\"1\""
+    },
+    "hasLicenseList": {
+      "field": "hasLicenseList",
+      "cn_name": "是否有行政许可",
+      "category": "资质荣誉与资本",
+      "op_mode": "exist_bool",
+      "allowed_ops": [
+        "exist",
+        "not_exist"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "实测 exist:\"1\" 生效"
+    },
+    "hasLinkedin": {
+      "field": "hasLinkedin",
+      "cn_name": "是否有领英(LinkedIn)主页",
+      "category": "媒体与舆情动态",
+      "op_mode": "exist_bool",
+      "allowed_ops": [
+        "exist",
+        "not_exist"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "出海/外企/跨国B2B企业强信号"
+    },
+    "hasMaimai": {
+      "field": "hasMaimai",
+      "cn_name": "是否有脉脉企业号",
+      "category": "媒体与舆情动态",
+      "op_mode": "exist_bool",
+      "allowed_ops": [
+        "exist",
+        "not_exist"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "互联网/科技企业特征"
+    },
+    "hasMobile": {
+      "field": "hasMobile",
+      "cn_name": "是否有公开手机",
+      "category": "触达可用性过滤",
+      "op_mode": "exist_bool",
+      "allowed_ops": [
+        "exist",
+        "not_exist"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "exist:\"1\" 确保可外呼"
+    },
+    "hasNews": {
+      "field": "hasNews",
+      "cn_name": "是否有新闻报道",
+      "category": "媒体与舆情动态",
+      "op_mode": "exist_bool",
+      "allowed_ops": [
+        "exist",
+        "not_exist"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "实测 exist:\"1\" 生效"
+    },
+    "hasNotHighFreqContact": {
+      "field": "hasNotHighFreqContact",
+      "cn_name": "是否有非代理记账/非高频号码",
+      "category": "触达可用性过滤",
+      "op_mode": "exist_bool",
+      "allowed_ops": [
+        "exist",
+        "not_exist"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "实测 exist:\"1\" 生效，剔除纯代账空号，强烈推荐默认开启"
+    },
+    "hasPatent": {
+      "field": "hasPatent",
+      "cn_name": "是否有专利",
+      "category": "知识产权与标准",
+      "op_mode": "exist_bool",
+      "allowed_ops": [
+        "exist",
+        "not_exist"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "实测 exist:\"1\" 生效"
+    },
+    "hasPhone": {
+      "field": "hasPhone",
+      "cn_name": "是否有公开座机",
+      "category": "触达可用性过滤",
+      "op_mode": "exist_bool",
+      "allowed_ops": [
+        "exist",
+        "not_exist"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "实测 exist:\"1\" 生效"
+    },
+    "hasPrmt": {
+      "field": "hasPrmt",
+      "cn_name": "是否有SEM搜索引擎推广",
+      "category": "官网与数字化推广",
+      "op_mode": "exist_bool",
+      "allowed_ops": [
+        "exist",
+        "not_exist"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "实测 exist:\"1\" 生效，有明确线上营销预算"
+    },
+    "hasRecentlyContact": {
+      "field": "hasRecentlyContact",
+      "cn_name": "是否有近期活跃联系方式",
+      "category": "触达可用性过滤",
+      "op_mode": "exist_bool",
+      "allowed_ops": [
+        "exist",
+        "not_exist"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "exist:\"1\""
+    },
+    "hasSR": {
+      "field": "hasSR",
+      "cn_name": "是否有软件著作权",
+      "category": "知识产权与标准",
+      "op_mode": "exist_bool",
+      "allowed_ops": [
+        "exist",
+        "not_exist"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "实测 exist:\"1\" 生效"
+    },
+    "hasStandard": {
+      "field": "hasStandard",
+      "cn_name": "是否参与行业/国家标准",
+      "category": "知识产权与标准",
+      "op_mode": "exist_bool",
+      "allowed_ops": [
+        "exist",
+        "not_exist"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "实测 exist:\"1\" 生效，行业头部强信号"
+    },
+    "hasStock": {
+      "field": "hasStock",
+      "cn_name": "是否上市企业",
+      "category": "资质荣誉与资本",
+      "op_mode": "exist_bool",
+      "allowed_ops": [
+        "exist",
+        "not_exist"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "实测 exist:\"1\" 正常生效"
+    },
+    "hasTaxCreditRating": {
+      "field": "hasTaxCreditRating",
+      "cn_name": "是否有A级纳税信用",
+      "category": "资本与规模营收",
+      "op_mode": "exist_bool",
+      "allowed_ops": [
+        "exist",
+        "not_exist"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "exist:\"1\" 过滤合规经营与信用良好主体"
+    },
+    "hasTrademark": {
+      "field": "hasTrademark",
+      "cn_name": "是否有商标",
+      "category": "品牌电商与展会",
+      "op_mode": "exist_bool",
+      "allowed_ops": [
+        "exist",
+        "not_exist"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "实测 exist:\"1\" 生效"
+    },
+    "hasValidMobile": {
+      "field": "hasValidMobile",
+      "cn_name": "是否有有效非空号手机",
+      "category": "触达可用性过滤",
+      "op_mode": "exist_bool",
+      "allowed_ops": [
+        "exist",
+        "not_exist"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "实测 exist:\"1\" 生效，提升接通率"
+    },
+    "hasWeMedia": {
+      "field": "hasWeMedia",
+      "cn_name": "是否有自媒体矩阵",
+      "category": "媒体与舆情动态",
+      "op_mode": "exist_bool",
+      "allowed_ops": [
+        "exist",
+        "not_exist"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "exist:\"1\""
+    },
+    "hasWechat": {
+      "field": "hasWechat",
+      "cn_name": "是否有微信公众号",
+      "category": "媒体与舆情动态",
+      "op_mode": "exist_bool",
+      "allowed_ops": [
+        "exist",
+        "not_exist"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "exist:\"1\""
+    },
+    "hasWeibo": {
+      "field": "hasWeibo",
+      "cn_name": "是否有微博",
+      "category": "媒体与舆情动态",
+      "op_mode": "exist_bool",
+      "allowed_ops": [
+        "exist",
+        "not_exist"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "exist:\"1\""
+    },
+    "hasWeiboOrg": {
+      "field": "hasWeiboOrg",
+      "cn_name": "是否有企业认证官微",
+      "category": "媒体与舆情动态",
+      "op_mode": "exist_bool",
+      "allowed_ops": [
+        "exist",
+        "not_exist"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "exist:\"1\""
+    },
+    "highFreqContactTypeList": {
+      "field": "highFreqContactTypeList",
+      "cn_name": "高频联系方式类型",
+      "category": "触达可用性过滤",
+      "op_mode": "enum_in_1d",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "如 [\"手机\",\"固话\",\"邮箱\"]"
+    },
+    "holderNumber": {
+      "field": "holderNumber",
+      "cn_name": "股东数量",
+      "category": "基础工商与状态",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "个",
+      "live_status": "catalog_unverified",
+      "note": "股东个数范围"
+    },
+    "holderTypeList": {
+      "field": "holderTypeList",
+      "cn_name": "股东类型",
+      "category": "基础工商与状态",
+      "op_mode": "enum_in_1d",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "枚举如 [\"企业法人\"]"
+    },
+    "homepage": {
+      "field": "homepage",
+      "cn_name": "企业官网网址",
+      "category": "官网与数字化推广",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "域名或网址关键词"
+    },
+    "homepageReachability": {
+      "field": "homepageReachability",
+      "cn_name": "官网可达性",
+      "category": "官网与数字化推广",
+      "op_mode": "exist_bool",
+      "allowed_ops": [
+        "exist",
+        "not_exist"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "站点存活状态"
+    },
+    "icpHomepageContent": {
+      "field": "icpHomepageContent",
+      "cn_name": "官网首页正文内容",
+      "category": "官网与数字化推广",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "实测生效，覆盖官网展示的产品与应用场景"
+    },
+    "industriesV2": {
+      "field": "industriesV2",
+      "cn_name": "国标行业(四级树)",
+      "category": "基础工商与状态",
+      "op_mode": "tree_eq_2d",
+      "allowed_ops": [
+        "eq",
+        "neq"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "支持1-4级路径数组如 [[\"制造业\",\"专用设备制造业\"]]，支持 neq 排除行业"
+    },
+    "invoiceBankBranchName": {
+      "field": "invoiceBankBranchName",
+      "cn_name": "开票银行支行名称",
+      "category": "资本与规模营收",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "支行关键词匹配"
+    },
+    "invoiceBankHeadName": {
+      "field": "invoiceBankHeadName",
+      "cn_name": "开票银行总行名称",
+      "category": "资本与规模营收",
+      "op_mode": "enum_in_1d",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "如 [\"招商银行\",\"中国建设银行\"]"
+    },
+    "ipAddress": {
+      "field": "ipAddress",
+      "cn_name": "服务器IP归属地",
+      "category": "官网与数字化推广",
+      "op_mode": "enum_in_1d",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "服务器所在省市"
+    },
+    "ipOperator": {
+      "field": "ipOperator",
+      "cn_name": "官网服务器云厂商(树)",
+      "category": "官网与数字化推广",
+      "op_mode": "tree_in_2d",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "如 [[\"阿里云/阿里巴巴\"],[\"腾讯云\"]]，云服务/IT 拓客核心字段"
+    },
+    "isGazelleEnterprise": {
+      "field": "isGazelleEnterprise",
+      "cn_name": "是否瞪羚企业",
+      "category": "资质荣誉与资本",
+      "op_mode": "exist_bool",
+      "allowed_ops": [
+        "exist",
+        "not_exist"
+      ],
+      "unit": "",
+      "live_status": "restricted_2010",
+      "note": "实测 PaaS 690dcb1b 返回 2010！补全阶段由企业标签核验"
+    },
+    "isHighTechEnterprise": {
+      "field": "isHighTechEnterprise",
+      "cn_name": "是否高新技术企业",
+      "category": "资质荣誉与资本",
+      "op_mode": "exist_bool",
+      "allowed_ops": [
+        "exist",
+        "not_exist"
+      ],
+      "unit": "",
+      "live_status": "restricted_2010",
+      "note": "实测 PaaS 690dcb1b 返回 2010！实测已验证完美替代：certTypeList in [[\"高新技术企业\",\"高新技术企业\"]]"
+    },
+    "isPaperAnnualReport": {
+      "field": "isPaperAnnualReport",
+      "cn_name": "是否纸质年报",
+      "category": "基础工商与状态",
+      "op_mode": "exist_bool",
+      "allowed_ops": [
+        "exist",
+        "not_exist"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "exist/not_exist"
+    },
+    "isSpecializedAndNew": {
+      "field": "isSpecializedAndNew",
+      "cn_name": "是否专精特新",
+      "category": "资质荣誉与资本",
+      "op_mode": "exist_bool",
+      "allowed_ops": [
+        "exist",
+        "not_exist"
+      ],
+      "unit": "",
+      "live_status": "restricted_2010",
+      "note": "实测 PaaS 690dcb1b 返回 2010！高筛可用 certTypeList(科技型中小企业)+patentNumber 替代，补全阶段用企业标签核验"
+    },
+    "isSpecializedAndNewGiant": {
+      "field": "isSpecializedAndNewGiant",
+      "cn_name": "是否专精特新小巨人",
+      "category": "资质荣誉与资本",
+      "op_mode": "exist_bool",
+      "allowed_ops": [
+        "exist",
+        "not_exist"
+      ],
+      "unit": "",
+      "live_status": "restricted_2010",
+      "note": "实测 PaaS 690dcb1b 返回 2010！补全阶段由企业标签 669e531c 精准核验"
+    },
+    "isTopEnterprise": {
+      "field": "isTopEnterprise",
+      "cn_name": "是否500强企业",
+      "category": "资质荣誉与资本",
+      "op_mode": "exist_bool",
+      "allowed_ops": [
+        "exist",
+        "not_exist"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "实测 exist:\"1\" 正常生效"
+    },
+    "isUnicornEnterprise": {
+      "field": "isUnicornEnterprise",
+      "cn_name": "是否独角兽企业",
+      "category": "资质荣誉与资本",
+      "op_mode": "exist_bool",
+      "allowed_ops": [
+        "exist",
+        "not_exist"
+      ],
+      "unit": "",
+      "live_status": "restricted_2010",
+      "note": "实测 PaaS 690dcb1b 返回 2010！补全阶段由企业标签核验"
+    },
+    "lastAddressChangeDate": {
+      "field": "lastAddressChangeDate",
+      "cn_name": "最后一次地址变更日期",
+      "category": "基础工商与状态",
+      "op_mode": "range_date",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "YYYY-MM-DD",
+      "live_status": "catalog_unverified",
+      "note": "如 {\"gte\":\"2024-01-01\"} 发现搬迁扩租企业"
+    },
+    "lastMonthNewsCount": {
+      "field": "lastMonthNewsCount",
+      "cn_name": "近1个月新闻数量",
+      "category": "媒体与舆情动态",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "篇",
+      "live_status": "catalog_unverified",
+      "note": "近期曝光/扩产/融资动态"
+    },
+    "lastPrmtTime": {
+      "field": "lastPrmtTime",
+      "cn_name": "最近一次SEM推广日期",
+      "category": "官网与数字化推广",
+      "op_mode": "range_date",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "YYYY-MM-DD",
+      "live_status": "catalog_unverified",
+      "note": "推广时效性"
+    },
+    "licenseAuthority": {
+      "field": "licenseAuthority",
+      "cn_name": "行政许可发证机关",
+      "category": "资质荣誉与资本",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "如 [\"药品监督\",\"卫生\",\"生态环境\"]"
+    },
+    "licenseContent": {
+      "field": "licenseContent",
+      "cn_name": "行政许可内容",
+      "category": "资质荣誉与资本",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "医药/器械/食品/环保行业精准利器"
+    },
+    "licenseListCount": {
+      "field": "licenseListCount",
+      "cn_name": "行政许可数量",
+      "category": "资质荣誉与资本",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "条",
+      "live_status": "catalog_unverified",
+      "note": "行政许可条数"
+    },
+    "licenseName": {
+      "field": "licenseName",
+      "cn_name": "行政许可名称",
+      "category": "资质荣誉与资本",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "如 [\"药品生产许可\",\"器械生产\",\"危化品\"]"
+    },
+    "maxRatio": {
+      "field": "maxRatio",
+      "cn_name": "最大股东持股比例",
+      "category": "基础工商与状态",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "%",
+      "live_status": "verified_ok",
+      "note": "实测单位【%（0–100 百分数）】（如 gte:50 表示 ≥50%，非 0–1 小数）"
+    },
+    "mediaCount": {
+      "field": "mediaCount",
+      "cn_name": "自媒体账号数",
+      "category": "媒体与舆情动态",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "个",
+      "live_status": "catalog_unverified",
+      "note": "数量范围"
+    },
+    "mediaName": {
+      "field": "mediaName",
+      "cn_name": "自媒体账号名称",
+      "category": "媒体与舆情动态",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "账号名称关键词"
+    },
+    "mobileNumber": {
+      "field": "mobileNumber",
+      "cn_name": "有效手机号个数",
+      "category": "触达可用性过滤",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "个",
+      "live_status": "catalog_unverified",
+      "note": "如 gte:1"
+    },
+    "mobileRegion": {
+      "field": "mobileRegion",
+      "cn_name": "手机号归属地",
+      "category": "触达可用性过滤",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "属地匹配"
+    },
+    "mobileSourceList": {
+      "field": "mobileSourceList",
+      "cn_name": "手机号码来源",
+      "category": "触达可用性过滤",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "来源筛选"
+    },
+    "name": {
+      "field": "name",
+      "cn_name": "企业名称",
+      "category": "基础工商与状态",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "支持 in 正向命中与 nin 排噪（严禁使用 must_not）"
+    },
+    "netProfit": {
+      "field": "netProfit",
+      "cn_name": "净利润",
+      "category": "资本与规模营收",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "万元",
+      "live_status": "verified_ok",
+      "note": "实测单位【万元】（裸数值）；仅覆盖工商年报公示净利润企业"
+    },
+    "newsTitle": {
+      "field": "newsTitle",
+      "cn_name": "新闻标题",
+      "category": "媒体与舆情动态",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "实测生效，可搜“扩产”“投产”“战略合作”“中标”等事件词"
+    },
+    "notHighFreqContactTypeList": {
+      "field": "notHighFreqContactTypeList",
+      "cn_name": "非高频联系方式类型",
+      "category": "触达可用性过滤",
+      "op_mode": "enum_in_1d",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "如 [\"手机\",\"固话\",\"邮箱\"]"
+    },
+    "operBrandList": {
+      "field": "operBrandList",
+      "cn_name": "经营品牌名列表",
+      "category": "品牌电商与展会",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "自有品牌词匹配"
+    },
+    "operStatus_v2": {
+      "field": "operStatus_v2",
+      "cn_name": "营业状态(新版树)",
+      "category": "基础工商与状态",
+      "op_mode": "tree_eq_2d",
+      "allowed_ops": [
+        "eq",
+        "neq"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "必填基础过滤，推荐 [[\"营业\"]]"
+    },
+    "patentApplicationDateList": {
+      "field": "patentApplicationDateList",
+      "cn_name": "专利申请日期",
+      "category": "知识产权与标准",
+      "op_mode": "range_date",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "YYYY-MM-DD",
+      "live_status": "catalog_unverified",
+      "note": "按近期专利申请筛选"
+    },
+    "patentApplicationNumberThisYear": {
+      "field": "patentApplicationNumberThisYear",
+      "cn_name": "今年专利申请数",
+      "category": "知识产权与标准",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "件",
+      "live_status": "catalog_unverified",
+      "note": "当年持续研发信号"
+    },
+    "patentNameList": {
+      "field": "patentNameList",
+      "cn_name": "专利名称",
+      "category": "知识产权与标准",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "研发型/技术密集型客户精准反查利器"
+    },
+    "patentNumber": {
+      "field": "patentNumber",
+      "cn_name": "专利总数",
+      "category": "知识产权与标准",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "件",
+      "live_status": "verified_ok",
+      "note": "实测 gte:5 生效，衡量研发实力"
+    },
+    "patentPublicationDateList": {
+      "field": "patentPublicationDateList",
+      "cn_name": "专利公开日期",
+      "category": "知识产权与标准",
+      "op_mode": "range_date",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "YYYY-MM-DD",
+      "live_status": "catalog_unverified",
+      "note": "日期区间"
+    },
+    "patentPublicationNumberThisYear": {
+      "field": "patentPublicationNumberThisYear",
+      "cn_name": "今年专利公开数",
+      "category": "知识产权与标准",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "件",
+      "live_status": "catalog_unverified",
+      "note": "当年技术产出"
+    },
+    "patentTypeList": {
+      "field": "patentTypeList",
+      "cn_name": "专利类型",
+      "category": "知识产权与标准",
+      "op_mode": "enum_in_1d",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "实测必须用 in [\"发明授权\",\"发明申请\",\"实用新型\"]（eq 返回 400），且与 patentNameList 同级写入 must"
+    },
+    "phoneSourceList": {
+      "field": "phoneSourceList",
+      "cn_name": "座机号码来源",
+      "category": "触达可用性过滤",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "来源筛选"
+    },
+    "prmtCompetitorsNumber": {
+      "field": "prmtCompetitorsNumber",
+      "cn_name": "SEM竞品词数量",
+      "category": "官网与数字化推广",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "个",
+      "live_status": "catalog_unverified",
+      "note": "行业竞争度"
+    },
+    "prmtKeyLastMonth": {
+      "field": "prmtKeyLastMonth",
+      "cn_name": "近1个月SEM关键词",
+      "category": "官网与数字化推广",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "近月正在投放的推广词"
+    },
+    "prmtKeys": {
+      "field": "prmtKeys",
+      "cn_name": "SEM投放关键词",
+      "category": "官网与数字化推广",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "实测生效，直接反映企业花钱获客的核心产品"
+    },
+    "prmtKeysNumber": {
+      "field": "prmtKeysNumber",
+      "cn_name": "推广关键词总数",
+      "category": "官网与数字化推广",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "个",
+      "live_status": "catalog_unverified",
+      "note": "营销预算强度"
+    },
+    "prmtLinksNumber": {
+      "field": "prmtLinksNumber",
+      "cn_name": "推广着陆页数量",
+      "category": "官网与数字化推广",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "个",
+      "live_status": "catalog_unverified",
+      "note": "营销规模"
+    },
+    "prmtSources": {
+      "field": "prmtSources",
+      "cn_name": "SEM推广渠道",
+      "category": "官网与数字化推广",
+      "op_mode": "enum_in_1d",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "如 [\"百度\",\"360\"]"
+    },
+    "prmtText": {
+      "field": "prmtText",
+      "cn_name": "SEM推广创意文案",
+      "category": "官网与数字化推广",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "推广文案关键词"
+    },
+    "profit": {
+      "field": "profit",
+      "cn_name": "利润总额",
+      "category": "资本与规模营收",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "万元",
+      "live_status": "verified_ok",
+      "note": "实测单位【万元】（裸数值）；仅覆盖工商年报公示利润总额企业"
+    },
+    "recruitingAddress": {
+      "field": "recruitingAddress",
+      "cn_name": "招聘工作地区(省市树)",
+      "category": "招聘扩产信号",
+      "op_mode": "tree_in_2d",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "如 [[\"广东\",\"深圳市\"]]"
+    },
+    "recruitingAddress.value": {
+      "field": "recruitingAddress.value",
+      "cn_name": "招聘详细工作地点",
+      "category": "招聘扩产信号",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "定位在特定产业园区招聘的企业"
+    },
+    "recruitingAvgUpdate": {
+      "field": "recruitingAvgUpdate",
+      "cn_name": "招聘平均更新频率",
+      "category": "招聘扩产信号",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "天",
+      "live_status": "catalog_unverified",
+      "note": "招聘更新周期"
+    },
+    "recruitingAvgWorkingSalary": {
+      "field": "recruitingAvgWorkingSalary",
+      "cn_name": "平均招聘薪资",
+      "category": "招聘扩产信号",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "元/月",
+      "live_status": "verified_ok",
+      "note": "实测单位【元/月】（裸数值，如 gte:10000），非万元"
+    },
+    "recruitingCurrentCount": {
+      "field": "recruitingCurrentCount",
+      "cn_name": "当前在招岗位数",
+      "category": "招聘扩产信号",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "个",
+      "live_status": "verified_ok",
+      "note": "实测 gte:5 生效，衡量当前扩编强度"
+    },
+    "recruitingCurrentNo": {
+      "field": "recruitingCurrentNo",
+      "cn_name": "当前在招人数",
+      "category": "招聘扩产信号",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "人",
+      "live_status": "catalog_unverified",
+      "note": "当前招聘人数规模"
+    },
+    "recruitingDesc": {
+      "field": "recruitingDesc",
+      "cn_name": "招聘岗位职责描述",
+      "category": "招聘扩产信号",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "命中设备品牌、工艺软件、产线要求等深层线索"
+    },
+    "recruitingLastThreeMonthCount": {
+      "field": "recruitingLastThreeMonthCount",
+      "cn_name": "近3个月招聘岗位数",
+      "category": "招聘扩产信号",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "个",
+      "live_status": "verified_ok",
+      "note": "实测 gte:5 生效"
+    },
+    "recruitingLastThreeMonthNo": {
+      "field": "recruitingLastThreeMonthNo",
+      "cn_name": "近3个月招聘人数",
+      "category": "招聘扩产信号",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "人",
+      "live_status": "catalog_unverified",
+      "note": "近3个月招聘总人数"
+    },
+    "recruitingName": {
+      "field": "recruitingName",
+      "cn_name": "招聘岗位名称",
+      "category": "招聘扩产信号",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "扩产/建团队极强信号；PaaS 690dcb1b 请与 recruitingPublishedTime 作为同级 must 条件组合"
+    },
+    "recruitingNameLastMonth": {
+      "field": "recruitingNameLastMonth",
+      "cn_name": "近1个月招聘岗位名称",
+      "category": "招聘扩产信号",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "时效性极强的近月扩编信号"
+    },
+    "recruitingPublishedTime": {
+      "field": "recruitingPublishedTime",
+      "cn_name": "招聘发布时间",
+      "category": "招聘扩产信号",
+      "op_mode": "range_date",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "YYYY-MM-DD",
+      "live_status": "verified_ok",
+      "note": "与 recruitingName 同级写入 must 生效（correlation_dimension 在 690dcb1b 不生效）"
+    },
+    "recruitingSource": {
+      "field": "recruitingSource",
+      "cn_name": "招聘发布渠道(二级树)",
+      "category": "招聘扩产信号",
+      "op_mode": "tree_in_2d",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "如 [[\"主流渠道\",\"猎聘网\"]]"
+    },
+    "recruitingSourceCount": {
+      "field": "recruitingSourceCount",
+      "cn_name": "招聘渠道数量",
+      "category": "招聘扩产信号",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "个",
+      "live_status": "catalog_unverified",
+      "note": "多渠道招聘活跃度"
+    },
+    "recruitingTypes": {
+      "field": "recruitingTypes",
+      "cn_name": "招聘类型(全职/兼职/实习)",
+      "category": "招聘扩产信号",
+      "op_mode": "enum_in_1d",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "如 [\"全职\"]"
+    },
+    "regCapitalRmb": {
+      "field": "regCapitalRmb",
+      "cn_name": "注册资本(人民币)",
+      "category": "资本与规模营收",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "万元",
+      "live_status": "verified_ok",
+      "note": "实测单位【万元】（不支持 unit 键或带单位字符串，传参报 2007）；支持双键区间如 {\"gte\":1000,\"lte\":1000}，切勿把工商照面出参的【元】直接代入"
+    },
+    "registerNumber": {
+      "field": "registerNumber",
+      "cn_name": "注册号",
+      "category": "基础工商与状态",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "工商注册号匹配"
+    },
+    "revokeDate": {
+      "field": "revokeDate",
+      "cn_name": "吊销日期",
+      "category": "基础工商与状态",
+      "op_mode": "range_date",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "YYYY-MM-DD",
+      "live_status": "catalog_unverified",
+      "note": "风险排查字段"
+    },
+    "revokeReason": {
+      "field": "revokeReason",
+      "cn_name": "吊销原因",
+      "category": "基础工商与状态",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "风险排查字段"
+    },
+    "srName": {
+      "field": "srName",
+      "cn_name": "软件著作权名称",
+      "category": "知识产权与标准",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "如 [\"MES\",\"视觉\",\"自动化控制\"]"
+    },
+    "srNumber": {
+      "field": "srNumber",
+      "cn_name": "软件著作权数量",
+      "category": "知识产权与标准",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "件",
+      "live_status": "verified_ok",
+      "note": "实测 gte:5 生效"
+    },
+    "stdCount": {
+      "field": "stdCount",
+      "cn_name": "参与标准数量",
+      "category": "知识产权与标准",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "项",
+      "live_status": "verified_ok",
+      "note": "实测 gte:1 生效"
+    },
+    "stdLatestIssueDate": {
+      "field": "stdLatestIssueDate",
+      "cn_name": "最新标准发布日期",
+      "category": "知识产权与标准",
+      "op_mode": "range_date",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "YYYY-MM-DD",
+      "live_status": "catalog_unverified",
+      "note": "日期范围"
+    },
+    "stdTitleList": {
+      "field": "stdTitleList",
+      "cn_name": "参与标准名称",
+      "category": "知识产权与标准",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "实测 in [\"锂电池\",\"储能\"] 命中 347 家高质主体"
+    },
+    "stdTypeList": {
+      "field": "stdTypeList",
+      "cn_name": "标准级别",
+      "category": "知识产权与标准",
+      "op_mode": "enum_in_1d",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "实测必须用 in [\"国家标准\",\"行业标准\",\"团体标准\"]（eq 返回 400）"
+    },
+    "taxCreditRatingYearList": {
+      "field": "taxCreditRatingYearList",
+      "cn_name": "A级纳税评价年度",
+      "category": "资本与规模营收",
+      "op_mode": "enum_in_1d",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "年",
+      "live_status": "catalog_unverified",
+      "note": "如 [\"2022\",\"2023\"]"
+    },
+    "taxQualificationList": {
+      "field": "taxQualificationList",
+      "cn_name": "税务资格认定",
+      "category": "资本与规模营收",
+      "op_mode": "enum_in_1d",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "verified_ok",
+      "note": "实测必须用 1D in [\"一般纳税人\"]（eq 返回 400）；字典中的“高新技术产业企业”实测返回 0，筛高企请用 certTypeList"
+    },
+    "tmApplicationTime": {
+      "field": "tmApplicationTime",
+      "cn_name": "商标申请日期",
+      "category": "品牌电商与展会",
+      "op_mode": "range_date",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "YYYY-MM-DD",
+      "live_status": "catalog_unverified",
+      "note": "新品牌推出信号"
+    },
+    "tmInternationalClass": {
+      "field": "tmInternationalClass",
+      "cn_name": "商标国际分类(45类)",
+      "category": "品牌电商与展会",
+      "op_mode": "enum_in_1d",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "如 [\"9-科学仪器\",\"7-机械设备\"]"
+    },
+    "tmInvalidNumber": {
+      "field": "tmInvalidNumber",
+      "cn_name": "无效商标数量",
+      "category": "品牌电商与展会",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "件",
+      "live_status": "catalog_unverified",
+      "note": "商标维护状况"
+    },
+    "tmServiceDetail": {
+      "field": "tmServiceDetail",
+      "cn_name": "商标核定使用商品/服务项",
+      "category": "品牌电商与展会",
+      "op_mode": "text_in_nin",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "细分商品服务描述"
+    },
+    "tmSpecialTimeList": {
+      "field": "tmSpecialTimeList",
+      "cn_name": "商标专用权期限",
+      "category": "品牌电商与展会",
+      "op_mode": "range_date",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "YYYY-MM-DD",
+      "live_status": "catalog_unverified",
+      "note": "日期区间"
+    },
+    "tmStatusV2": {
+      "field": "tmStatusV2",
+      "cn_name": "商标状态(新版)",
+      "category": "品牌电商与展会",
+      "op_mode": "enum_in_1d",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "如 [\"商标已注册\",\"初审公告\"]"
+    },
+    "tmValidNumber": {
+      "field": "tmValidNumber",
+      "cn_name": "有效商标数量",
+      "category": "品牌电商与展会",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "件",
+      "live_status": "catalog_unverified",
+      "note": "品牌建设强度"
+    },
+    "toBeRenewedCertTypeList": {
+      "field": "toBeRenewedCertTypeList",
+      "cn_name": "即将到期需续期证书",
+      "category": "资质荣誉与资本",
+      "op_mode": "enum_in_1d",
+      "allowed_ops": [
+        "in",
+        "nin"
+      ],
+      "unit": "",
+      "live_status": "catalog_unverified",
+      "note": "适合认证咨询/检测服务商拓客"
+    },
+    "totalAssets": {
+      "field": "totalAssets",
+      "cn_name": "资产总额",
+      "category": "资本与规模营收",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "万元",
+      "live_status": "verified_ok",
+      "note": "实测单位【万元】（裸数值）；仅覆盖工商年报选择公示财务数据的企业"
+    },
+    "totalLiabilities": {
+      "field": "totalLiabilities",
+      "cn_name": "负债总额",
+      "category": "资本与规模营收",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "万元",
+      "live_status": "verified_ok",
+      "note": "实测单位【万元】（裸数值）；仅覆盖工商年报公示财务企业"
+    },
+    "totalOperatingIncome": {
+      "field": "totalOperatingIncome",
+      "cn_name": "年报营业总收入",
+      "category": "资本与规模营收",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "万元",
+      "live_status": "verified_ok",
+      "note": "实测单位【万元】（裸数值）；仅覆盖工商年报公示营收企业，命中基数远小于 annualTurnoverAlgV2"
+    },
+    "totalPayAmount": {
+      "field": "totalPayAmount",
+      "cn_name": "实缴资本",
+      "category": "资本与规模营收",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "万元",
+      "live_status": "verified_ok",
+      "note": "实测单位【万元】（裸数值，不支持 unit 键），实缴资本比认缴更能过滤空壳公司"
+    },
+    "totalSubscriptionAmount": {
+      "field": "totalSubscriptionAmount",
+      "cn_name": "认缴出资总额",
+      "category": "资本与规模营收",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "万元",
+      "live_status": "verified_ok",
+      "note": "实测单位【万元】（裸数值，深圳 gte:1000 命中与 regCapitalRmb 量级一致）"
+    },
+    "totalTax": {
+      "field": "totalTax",
+      "cn_name": "纳税总额",
+      "category": "资本与规模营收",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "万元",
+      "live_status": "verified_ok",
+      "note": "实测单位【万元】（裸数值）；仅覆盖工商年报公示纳税额企业"
+    },
+    "weiboOrgNumber": {
+      "field": "weiboOrgNumber",
+      "cn_name": "认证官微数量",
+      "category": "媒体与舆情动态",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "个",
+      "live_status": "catalog_unverified",
+      "note": "数量范围"
+    },
+    "weightOn360": {
+      "field": "weightOn360",
+      "cn_name": "360权重",
+      "category": "官网与数字化推广",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "级",
+      "live_status": "catalog_unverified",
+      "note": "网站流量权重"
+    },
+    "weightOnBaidu": {
+      "field": "weightOnBaidu",
+      "cn_name": "百度权重",
+      "category": "官网与数字化推广",
+      "op_mode": "range_num",
+      "allowed_ops": [
+        "gte",
+        "lte"
+      ],
+      "unit": "级",
+      "live_status": "catalog_unverified",
+      "note": "网站流量权重"
+    }
+  }
+}

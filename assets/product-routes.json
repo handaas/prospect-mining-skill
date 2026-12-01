@@ -1,0 +1,2343 @@
+{
+  "query_contract": "v1",
+  "server_name": "prospect-mining-mcp-server",
+  "allow_fields": [
+    "360CitedNo",
+    "ICPListNumber",
+    "LicenseBeginDateList",
+    "LicenseEndDateList",
+    "W3CDeviate",
+    "address",
+    "addressValue",
+    "alterDateList",
+    "annualTurnoverAlgV2",
+    "anomalyRemoveReason",
+    "appAvgRate",
+    "appClass",
+    "appDescList",
+    "appNames",
+    "appNumber",
+    "appPublishTime",
+    "appStores",
+    "appTotalDownloadCount",
+    "appUpgradeTime",
+    "arAddress",
+    "arInsuranceNumber",
+    "arYearList",
+    "associateContactTypeList",
+    "avgErrorRate",
+    "avgResponseTime",
+    "baiduCitedNo",
+    "benefitList",
+    "biddingAnncPubTimeList",
+    "biddingAnncTitleList",
+    "biddingAnncTypeList",
+    "biddingRole",
+    "branchOfficeNumber",
+    "brandCount",
+    "brandIndustryList",
+    "brandNameList",
+    "brandProductList",
+    "business",
+    "businessKeywords",
+    "businessTags",
+    "businessType",
+    "calPatentLegalStatusList",
+    "certAuthorityList",
+    "certExpireTimeList",
+    "certFirstPublishTime",
+    "certIdList",
+    "certLastPublishTime",
+    "certNameList",
+    "certNumber",
+    "certNumberThisYear",
+    "certStaffMajorList",
+    "certStaffTypeList",
+    "certStandardList",
+    "certTypeList",
+    "certTypeListLastSixMonth",
+    "certTypeListLastThreeMonth",
+    "contactPositionRelates",
+    "contactPositions",
+    "contactSource",
+    "crName",
+    "crNumber",
+    "deactivateDate",
+    "deactivateReason",
+    "desc",
+    "domainAge",
+    "domainDesc",
+    "domainExpireDate",
+    "domainHomepageLayout",
+    "domainKeywords",
+    "domainServiceOnLineList",
+    "domainTechnologies",
+    "domainTitle",
+    "ecShopAvgRates",
+    "ecShopBrands",
+    "ecShopEarliestFoundTime",
+    "ecShopItemCategories",
+    "ecShopItemCount",
+    "ecShopNameList",
+    "ecShopNumber",
+    "ecShopProducts",
+    "ecSources",
+    "ecrBusinessType",
+    "ecrCreditType",
+    "ecrIndustry",
+    "emailSourceList",
+    "enterpriseClassification",
+    "enterpriseScaleAlgV2",
+    "enterpriseTmAddressChange",
+    "enterpriseType",
+    "fairBeginTime",
+    "fairName",
+    "fairTimes",
+    "filingAuditTimeList",
+    "financingNumber",
+    "financingSeries",
+    "financingYears",
+    "formerNames",
+    "foundTime",
+    "goodsNameList",
+    "goodsNumber",
+    "hasAlter",
+    "hasAnnualReport",
+    "hasApplication",
+    "hasAssociateContact",
+    "hasBidding",
+    "hasBrand",
+    "hasCR",
+    "hasCalInvestment",
+    "hasCertificate",
+    "hasDomainHttps",
+    "hasDomainServiceOnLine",
+    "hasECRCreditRating",
+    "hasEmail",
+    "hasFair",
+    "hasGoods",
+    "hasHighFreqContact",
+    "hasHomepageVerified",
+    "hasICP",
+    "hasInvestment",
+    "hasInvoiceBank",
+    "hasLicenseList",
+    "hasLinkedin",
+    "hasMaimai",
+    "hasMobile",
+    "hasNews",
+    "hasNotHighFreqContact",
+    "hasPatent",
+    "hasPhone",
+    "hasPrmt",
+    "hasRecentlyContact",
+    "hasSR",
+    "hasStandard",
+    "hasStock",
+    "hasTaxCreditRating",
+    "hasTrademark",
+    "hasValidMobile",
+    "hasWeMedia",
+    "hasWechat",
+    "hasWeibo",
+    "hasWeiboOrg",
+    "highFreqContactTypeList",
+    "holderNumber",
+    "holderTypeList",
+    "homepage",
+    "homepageReachability",
+    "icpHomepageContent",
+    "industriesV2",
+    "invoiceBankBranchName",
+    "invoiceBankHeadName",
+    "ipAddress",
+    "ipOperator",
+    "isGazelleEnterprise",
+    "isHighTechEnterprise",
+    "isPaperAnnualReport",
+    "isSpecializedAndNew",
+    "isSpecializedAndNewGiant",
+    "isTopEnterprise",
+    "isUnicornEnterprise",
+    "lastAddressChangeDate",
+    "lastMonthNewsCount",
+    "lastPrmtTime",
+    "licenseAuthority",
+    "licenseContent",
+    "licenseListCount",
+    "licenseName",
+    "maxRatio",
+    "mediaCount",
+    "mediaName",
+    "mobileNumber",
+    "mobileRegion",
+    "mobileSourceList",
+    "name",
+    "netProfit",
+    "newsTitle",
+    "notHighFreqContactTypeList",
+    "operBrandList",
+    "operStatus_v2",
+    "patentApplicationDateList",
+    "patentApplicationNumberThisYear",
+    "patentNameList",
+    "patentNumber",
+    "patentPublicationDateList",
+    "patentPublicationNumberThisYear",
+    "patentTypeList",
+    "phoneSourceList",
+    "prmtCompetitorsNumber",
+    "prmtKeyLastMonth",
+    "prmtKeys",
+    "prmtKeysNumber",
+    "prmtLinksNumber",
+    "prmtSources",
+    "prmtText",
+    "profit",
+    "recruitingAddress",
+    "recruitingAddress.value",
+    "recruitingAvgUpdate",
+    "recruitingAvgWorkingSalary",
+    "recruitingCurrentCount",
+    "recruitingCurrentNo",
+    "recruitingDesc",
+    "recruitingLastThreeMonthCount",
+    "recruitingLastThreeMonthNo",
+    "recruitingName",
+    "recruitingNameLastMonth",
+    "recruitingPublishedTime",
+    "recruitingSource",
+    "recruitingSourceCount",
+    "recruitingTypes",
+    "regCapitalRmb",
+    "registerNumber",
+    "revokeDate",
+    "revokeReason",
+    "srName",
+    "srNumber",
+    "stdCount",
+    "stdLatestIssueDate",
+    "stdTitleList",
+    "stdTypeList",
+    "taxCreditRatingYearList",
+    "taxQualificationList",
+    "tmApplicationTime",
+    "tmInternationalClass",
+    "tmInvalidNumber",
+    "tmServiceDetail",
+    "tmSpecialTimeList",
+    "tmStatusV2",
+    "tmValidNumber",
+    "toBeRenewedCertTypeList",
+    "totalAssets",
+    "totalLiabilities",
+    "totalOperatingIncome",
+    "totalPayAmount",
+    "totalSubscriptionAmount",
+    "totalTax",
+    "weiboOrgNumber",
+    "weightOn360",
+    "weightOnBaidu"
+  ],
+  "routes": {
+    "690dcb1b9c9dc8d0ff3c40eb": {
+      "tool_name": "prospect_query_advanced_filter_preview",
+      "name": "高筛条件组查看名单",
+      "group": "advanced_filter",
+      "inputs": {
+        "fields": [
+          {
+            "name": "filter",
+            "type": "string",
+            "required": true,
+            "format": "filter_dsl"
+          },
+          {
+            "name": "pageIndex",
+            "type": "integer",
+            "required": false,
+            "default": 1
+          },
+          {
+            "name": "pageSize",
+            "type": "integer",
+            "required": false,
+            "default": 50,
+            "max": 50
+          }
+        ],
+        "note": "支持 236 个白名单字段及 must/should/must_not/correlation_dimension 组合；适合先预览命中总数 total 与首页样本。"
+      },
+      "response": {
+        "record_paths": [
+          "resultList"
+        ],
+        "split_keys": [
+          "resultList._id"
+        ],
+        "evidence": [
+          "total",
+          "resultList._id",
+          "resultList.name",
+          "resultList.socialCode"
+        ]
+      },
+      "time": {
+        "basis": "snapshot",
+        "fields": [],
+        "note": "当前高筛索引快照；仅返回总数与企业身份标识。"
+      }
+    },
+    "690460c084846dd1c939abef": {
+      "tool_name": "prospect_query_advanced_filter_create_task",
+      "name": "高筛条件组创建任务",
+      "group": "advanced_filter",
+      "inputs": {
+        "fields": [
+          {
+            "name": "filter",
+            "type": "string",
+            "required": true,
+            "format": "filter_dsl"
+          },
+          {
+            "name": "maxCount",
+            "type": "integer",
+            "required": false,
+            "default": 100000,
+            "min": 1,
+            "max": 100000
+          }
+        ],
+        "note": "仅用于大批量异步导出，提交前应先用高筛预览确认命中量级。"
+      },
+      "response": {
+        "record_paths": [
+          "$"
+        ],
+        "split_keys": [],
+        "evidence": [
+          "taskId"
+        ]
+      },
+      "time": {
+        "basis": "snapshot",
+        "fields": [],
+        "note": "创建异步导出任务并返回 taskId。"
+      }
+    },
+    "6909ea11766b5bfa5d338247": {
+      "tool_name": "prospect_query_advanced_filter_task_result",
+      "name": "高筛条件组获取名单",
+      "group": "advanced_filter",
+      "inputs": {
+        "fields": [
+          {
+            "name": "taskId",
+            "type": "string",
+            "required": true
+          }
+        ],
+        "note": "按 taskId 查询异步导出任务状态与结果下载链接。"
+      },
+      "response": {
+        "record_paths": [
+          "$"
+        ],
+        "split_keys": [],
+        "evidence": [
+          "status",
+          "url"
+        ]
+      },
+      "time": {
+        "basis": "snapshot",
+        "fields": [],
+        "note": "返回任务当前状态与结果链接。"
+      }
+    },
+    "690342962e32082a0cfd003a": {
+      "tool_name": "prospect_query_simple_filter_count",
+      "name": "高筛获取总数",
+      "group": "advanced_filter",
+      "inputs": {
+        "fields": [
+          {
+            "name": "name",
+            "type": "string",
+            "required": false
+          },
+          {
+            "name": "operStatus",
+            "type": "string",
+            "required": false,
+            "enum": [
+              "营业",
+              "吊销",
+              "注销",
+              "其他"
+            ]
+          },
+          {
+            "name": "address",
+            "type": "list_of_list",
+            "required": false
+          },
+          {
+            "name": "industries",
+            "type": "string",
+            "required": false
+          },
+          {
+            "name": "enterpriseType",
+            "type": "string",
+            "required": false,
+            "enum": [
+              "民营",
+              "国有",
+              "外资",
+              "农资",
+              "港、澳、台",
+              "个体户",
+              "其他"
+            ]
+          },
+          {
+            "name": "foundTimeGte",
+            "type": "string",
+            "required": false,
+            "format": "date"
+          },
+          {
+            "name": "foundTimeLte",
+            "type": "string",
+            "required": false,
+            "format": "date"
+          },
+          {
+            "name": "regCapitalRmbGte",
+            "type": "number",
+            "required": false,
+            "min": 0
+          },
+          {
+            "name": "regCapitalRmbLte",
+            "type": "number",
+            "required": false,
+            "min": 0
+          },
+          {
+            "name": "totalPayAmountGte",
+            "type": "number",
+            "required": false,
+            "min": 0
+          },
+          {
+            "name": "totalPayAmountLte",
+            "type": "number",
+            "required": false,
+            "min": 0
+          }
+        ],
+        "require_any": [
+          "name",
+          "operStatus",
+          "address",
+          "industries",
+          "enterpriseType",
+          "foundTimeGte",
+          "foundTimeLte",
+          "regCapitalRmbGte",
+          "regCapitalRmbLte",
+          "totalPayAmountGte",
+          "totalPayAmountLte"
+        ],
+        "note": "11 参数轻量高筛统计命中总数；address 省名带“省”字，如 [[\"广东省\",\"广州市\"]]。"
+      },
+      "response": {
+        "record_paths": [
+          "$"
+        ],
+        "split_keys": [],
+        "evidence": [
+          "total"
+        ]
+      },
+      "time": {
+        "basis": "snapshot",
+        "fields": [],
+        "note": "当前轻量高筛索引快照总数。"
+      }
+    },
+    "690367b52e32082a0cfd00ba": {
+      "tool_name": "prospect_query_simple_filter_list",
+      "name": "高筛企业列表",
+      "group": "advanced_filter",
+      "inputs": {
+        "fields": [
+          {
+            "name": "name",
+            "type": "string",
+            "required": false
+          },
+          {
+            "name": "operStatus",
+            "type": "string",
+            "required": false,
+            "enum": [
+              "营业",
+              "吊销",
+              "注销",
+              "其他"
+            ]
+          },
+          {
+            "name": "address",
+            "type": "list_of_list",
+            "required": false
+          },
+          {
+            "name": "industries",
+            "type": "string",
+            "required": false
+          },
+          {
+            "name": "enterpriseType",
+            "type": "string",
+            "required": false,
+            "enum": [
+              "民营",
+              "国有",
+              "外资",
+              "农资",
+              "港、澳、台",
+              "个体户",
+              "其他"
+            ]
+          },
+          {
+            "name": "foundTimeGte",
+            "type": "string",
+            "required": false,
+            "format": "date"
+          },
+          {
+            "name": "foundTimeLte",
+            "type": "string",
+            "required": false,
+            "format": "date"
+          },
+          {
+            "name": "regCapitalRmbGte",
+            "type": "number",
+            "required": false,
+            "min": 0
+          },
+          {
+            "name": "regCapitalRmbLte",
+            "type": "number",
+            "required": false,
+            "min": 0
+          },
+          {
+            "name": "totalPayAmountGte",
+            "type": "number",
+            "required": false,
+            "min": 0
+          },
+          {
+            "name": "totalPayAmountLte",
+            "type": "number",
+            "required": false,
+            "min": 0
+          },
+          {
+            "name": "pageIndex",
+            "type": "integer",
+            "required": false,
+            "default": 1
+          },
+          {
+            "name": "pageSize",
+            "type": "integer",
+            "required": false,
+            "default": 10,
+            "max": 10
+          }
+        ],
+        "require_any": [
+          "name",
+          "operStatus",
+          "address",
+          "industries",
+          "enterpriseType",
+          "foundTimeGte",
+          "foundTimeLte",
+          "regCapitalRmbGte",
+          "regCapitalRmbLte",
+          "totalPayAmountGte",
+          "totalPayAmountLte"
+        ],
+        "note": "11 参数轻量高筛分页列表（单页最多 10 条），address 省名带“省”字。"
+      },
+      "response": {
+        "record_paths": [
+          "resultList"
+        ],
+        "split_keys": [
+          "resultList._id"
+        ],
+        "evidence": [
+          "total",
+          "resultList._id",
+          "resultList.name",
+          "resultList.socialCreditCode",
+          "resultList.regNumber",
+          "resultList.legalRepresentative",
+          "resultList.foundTime",
+          "resultList.homepage",
+          "resultList.logo",
+          "resultList.enterpriseScaleAlgValueV2",
+          "resultList.financingSeries",
+          "resultList.isAnomaly",
+          "resultList.isHighTechEnterprise",
+          "resultList.isSpecializedAndNew",
+          "resultList.isUnicornEnterprise",
+          "resultList.isTopEnterprise",
+          "resultList.regCapital"
+        ]
+      },
+      "time": {
+        "basis": "snapshot",
+        "fields": [
+          "resultList.foundTime"
+        ],
+        "note": "轻量高筛当前快照；不含总数字段时可先配合高筛获取总数使用。"
+      }
+    },
+    "68c02b268cc760ff46ee93c3": {
+      "tool_name": "prospect_query_downstream_products",
+      "name": "下游产品",
+      "group": "discovery",
+      "inputs": {
+        "fields": [
+          {
+            "name": "keywords",
+            "type": "string",
+            "required": true
+          }
+        ],
+        "note": "输入用户自身主营产品关键词（英文逗号分隔），返回产业链下游行业及下游产品推荐列表。"
+      },
+      "response": {
+        "record_paths": [
+          "resultList"
+        ],
+        "split_keys": [
+          "resultList.industry"
+        ],
+        "evidence": [
+          "total",
+          "resultList.industry",
+          "resultList.products"
+        ]
+      },
+      "time": {
+        "basis": "snapshot",
+        "fields": [],
+        "note": "产业链知识图谱下游映射推荐。"
+      }
+    },
+    "68c02fb58cc760ff46ee948e": {
+      "tool_name": "prospect_query_downstream_enterprises",
+      "name": "潜客搜索",
+      "group": "discovery",
+      "inputs": {
+        "fields": [
+          {
+            "name": "keywords",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "mainProducts",
+            "type": "string",
+            "required": false
+          },
+          {
+            "name": "isForeignTrade",
+            "type": "string",
+            "required": false,
+            "enum": [
+              "是",
+              "否"
+            ]
+          },
+          {
+            "name": "factoryInspectionType",
+            "type": "string",
+            "required": false,
+            "enum": [
+              "是",
+              "否"
+            ]
+          },
+          {
+            "name": "foundTimeStart",
+            "type": "string",
+            "required": false,
+            "format": "date"
+          },
+          {
+            "name": "foundTimeEnd",
+            "type": "string",
+            "required": false,
+            "format": "date"
+          },
+          {
+            "name": "address",
+            "type": "string",
+            "required": false
+          },
+          {
+            "name": "isTopEnterprise",
+            "type": "string",
+            "required": false,
+            "enum": [
+              "是",
+              "否"
+            ]
+          },
+          {
+            "name": "isHighTechEnterprise",
+            "type": "string",
+            "required": false,
+            "enum": [
+              "是",
+              "否"
+            ]
+          },
+          {
+            "name": "isGazelleEnterprise",
+            "type": "string",
+            "required": false,
+            "enum": [
+              "是",
+              "否"
+            ]
+          },
+          {
+            "name": "isUnicornEnterprise",
+            "type": "string",
+            "required": false,
+            "enum": [
+              "是",
+              "否"
+            ]
+          },
+          {
+            "name": "hasStock",
+            "type": "string",
+            "required": false,
+            "enum": [
+              "是",
+              "否"
+            ]
+          },
+          {
+            "name": "hasDevice",
+            "type": "string",
+            "required": false,
+            "enum": [
+              "是",
+              "否"
+            ]
+          },
+          {
+            "name": "hasPack",
+            "type": "string",
+            "required": false,
+            "enum": [
+              "是",
+              "否"
+            ]
+          },
+          {
+            "name": "regCapitalMin",
+            "type": "integer",
+            "required": false,
+            "min": 0
+          },
+          {
+            "name": "regCapitalMax",
+            "type": "integer",
+            "required": false,
+            "min": 0
+          },
+          {
+            "name": "pageIndex",
+            "type": "integer",
+            "required": false,
+            "default": 1
+          },
+          {
+            "name": "pageSize",
+            "type": "integer",
+            "required": false,
+            "default": 50,
+            "max": 50
+          }
+        ],
+        "note": "产业链上下游潜客搜索：输入主营产品关键词与可选下游产品、地区、资质条件，返回带推荐理由的候选企业。"
+      },
+      "response": {
+        "record_paths": [
+          "resultList"
+        ],
+        "split_keys": [
+          "resultList.enterpriseId"
+        ],
+        "evidence": [
+          "total",
+          "resultList.enterpriseId",
+          "resultList.name",
+          "resultList.province",
+          "resultList.city",
+          "resultList.addressValue",
+          "resultList.foundTime",
+          "resultList.isFactoryEnterprise",
+          "resultList.factoryInspectionType",
+          "resultList.mainProducts",
+          "resultList.regCapital",
+          "resultList.regCapitalRmb",
+          "resultList.factoryRecommendReason"
+        ]
+      },
+      "time": {
+        "basis": "snapshot",
+        "fields": [
+          "resultList.foundTime"
+        ],
+        "note": "产业链推荐结果为当前快照与关联理由，不代表已确认采购意向。"
+      }
+    },
+    "66ed53bd15858a879f402283": {
+      "tool_name": "prospect_query_search_by_product",
+      "name": "产品查询企业",
+      "group": "discovery",
+      "inputs": {
+        "fields": [
+          {
+            "name": "matchKeyword",
+            "type": "string",
+            "required": true,
+            "description": "产品名称匹配关键词。"
+          },
+          {
+            "name": "pageIndex",
+            "type": "integer",
+            "required": false,
+            "default": 1
+          },
+          {
+            "name": "pageSize",
+            "type": "integer",
+            "required": false,
+            "default": 10,
+            "max": 50
+          }
+        ],
+        "note": "反向查找产品列表命中关键词的企业。"
+      },
+      "response": {
+        "record_paths": [
+          "resultList"
+        ],
+        "split_keys": [
+          "resultList.nameId"
+        ],
+        "evidence": [
+          "total",
+          "resultList.nameId",
+          "resultList.name",
+          "resultList.address",
+          "resultList.annualTurnover",
+          "resultList.enterpriseType",
+          "resultList.foundTime",
+          "resultList.homepage",
+          "resultList.legalRepresentative",
+          "resultList.legalRepresentativeId",
+          "resultList.logo",
+          "resultList.operStatus",
+          "resultList.regCapitalCoinType",
+          "resultList.regCapitalValue",
+          "resultList.catchReason"
+        ]
+      },
+      "time": {
+        "basis": "snapshot",
+        "fields": [
+          "resultList.foundTime"
+        ],
+        "note": "当前产品索引反查快照。"
+      }
+    },
+    "66e2d2ca428a1f4cd69c1094": {
+      "tool_name": "prospect_query_search_by_job",
+      "name": "岗位查询企业",
+      "group": "discovery",
+      "inputs": {
+        "fields": [
+          {
+            "name": "matchKeyword",
+            "type": "string",
+            "required": true,
+            "description": "招聘岗位名称匹配关键词。"
+          },
+          {
+            "name": "pageIndex",
+            "type": "integer",
+            "required": false,
+            "default": 1
+          },
+          {
+            "name": "pageSize",
+            "type": "integer",
+            "required": false,
+            "default": 10,
+            "max": 50
+          }
+        ],
+        "note": "反向查找招聘岗位命中关键词的企业。"
+      },
+      "response": {
+        "record_paths": [
+          "resultList"
+        ],
+        "split_keys": [
+          "resultList.nameId"
+        ],
+        "evidence": [
+          "total",
+          "resultList.nameId",
+          "resultList.name",
+          "resultList.address",
+          "resultList.annualTurnover",
+          "resultList.enterpriseType",
+          "resultList.foundTime",
+          "resultList.homepage",
+          "resultList.legalRepresentative",
+          "resultList.legalRepresentativeId",
+          "resultList.logo",
+          "resultList.operStatus",
+          "resultList.regCapitalCoinType",
+          "resultList.regCapitalValue",
+          "resultList.catchReason"
+        ]
+      },
+      "time": {
+        "basis": "snapshot",
+        "fields": [
+          "resultList.foundTime"
+        ],
+        "note": "当前岗位索引反查快照。"
+      }
+    },
+    "66e2d2c9428a1f4cd69c0ffc": {
+      "tool_name": "prospect_query_search_by_patent",
+      "name": "专利查询企业",
+      "group": "discovery",
+      "inputs": {
+        "fields": [
+          {
+            "name": "matchKeyword",
+            "type": "string",
+            "required": true,
+            "description": "专利名称匹配关键词。"
+          },
+          {
+            "name": "pageIndex",
+            "type": "integer",
+            "required": false,
+            "default": 1
+          },
+          {
+            "name": "pageSize",
+            "type": "integer",
+            "required": false,
+            "default": 10,
+            "max": 50
+          }
+        ],
+        "note": "反向查找专利名称命中关键词的企业。"
+      },
+      "response": {
+        "record_paths": [
+          "resultList"
+        ],
+        "split_keys": [
+          "resultList.nameId"
+        ],
+        "evidence": [
+          "total",
+          "resultList.nameId",
+          "resultList.name",
+          "resultList.address",
+          "resultList.enterpriseType",
+          "resultList.foundTime",
+          "resultList.homepage",
+          "resultList.legalRepresentative",
+          "resultList.legalRepresentativeId",
+          "resultList.logo",
+          "resultList.operStatus",
+          "resultList.regCapitalCoinType",
+          "resultList.regCapitalValue",
+          "resultList.catchReason"
+        ]
+      },
+      "time": {
+        "basis": "snapshot",
+        "fields": [
+          "resultList.foundTime"
+        ],
+        "note": "当前专利索引反查快照。"
+      }
+    },
+    "66e39e20c3b955743bf67ec3": {
+      "tool_name": "prospect_query_search_by_certificate",
+      "name": "证书查询企业",
+      "group": "discovery",
+      "inputs": {
+        "fields": [
+          {
+            "name": "matchKeyword",
+            "type": "string",
+            "required": true,
+            "description": "资质证书名称匹配关键词。"
+          },
+          {
+            "name": "pageIndex",
+            "type": "integer",
+            "required": false,
+            "default": 1
+          },
+          {
+            "name": "pageSize",
+            "type": "integer",
+            "required": false,
+            "default": 10,
+            "max": 50
+          }
+        ],
+        "note": "反向查找资质证书名称命中关键词的企业。"
+      },
+      "response": {
+        "record_paths": [
+          "resultList"
+        ],
+        "split_keys": [
+          "resultList.nameId"
+        ],
+        "evidence": [
+          "total",
+          "resultList.nameId",
+          "resultList.name",
+          "resultList.address",
+          "resultList.annualTurnover",
+          "resultList.enterpriseType",
+          "resultList.foundTime",
+          "resultList.homepage",
+          "resultList.legalRepresentative",
+          "resultList.legalRepresentativeId",
+          "resultList.logo",
+          "resultList.operStatus",
+          "resultList.regCapitalCoinType",
+          "resultList.regCapitalValue",
+          "resultList.catchReason"
+        ]
+      },
+      "time": {
+        "basis": "snapshot",
+        "fields": [
+          "resultList.foundTime"
+        ],
+        "note": "当前资质证书索引反查快照。"
+      }
+    },
+    "66aa4eac4bb1f40b86c46efe": {
+      "tool_name": "prospect_query_search_factories",
+      "name": "工厂搜索",
+      "group": "discovery",
+      "inputs": {
+        "fields": [
+          {
+            "name": "matchKeyword",
+            "type": "string",
+            "required": false,
+            "description": "工厂名称/主营产品/产品名称，多词用顿号分隔。"
+          },
+          {
+            "name": "keywordType",
+            "type": "string",
+            "required": false,
+            "default": "综合搜索",
+            "enum": [
+              "综合搜索",
+              "主营产品",
+              "产品名称"
+            ]
+          },
+          {
+            "name": "address",
+            "type": "list_of_list",
+            "required": false
+          },
+          {
+            "name": "pageIndex",
+            "type": "integer",
+            "required": false,
+            "default": 1
+          },
+          {
+            "name": "pageSize",
+            "type": "integer",
+            "required": false,
+            "default": 10,
+            "max": 10
+          }
+        ],
+        "require_any": [
+          "matchKeyword",
+          "address"
+        ],
+        "note": "按产品或地区检索生产制造工厂（每页最多 10 条）。"
+      },
+      "response": {
+        "record_paths": [
+          "resultList"
+        ],
+        "split_keys": [
+          "resultList.nameId"
+        ],
+        "evidence": [
+          "total",
+          "resultList.nameId",
+          "resultList.name",
+          "resultList.foundTime",
+          "resultList.mainProducts",
+          "resultList.regCapital"
+        ]
+      },
+      "time": {
+        "basis": "snapshot",
+        "fields": [
+          "resultList.foundTime"
+        ],
+        "note": "当前工厂索引快照。"
+      }
+    },
+    "66b71b498dd25dbfbe8b0acd": {
+      "tool_name": "prospect_query_search_channels",
+      "name": "渠道搜索",
+      "group": "discovery",
+      "inputs": {
+        "fields": [
+          {
+            "name": "matchKeyword",
+            "type": "string",
+            "required": true,
+            "description": "渠道企业/产品关键词，多词用顿号隔开。"
+          },
+          {
+            "name": "keywordType",
+            "type": "string",
+            "required": false,
+            "default": "综合搜索",
+            "enum": [
+              "综合搜索",
+              "主营产品"
+            ]
+          },
+          {
+            "name": "address",
+            "type": "list_of_list",
+            "required": false
+          },
+          {
+            "name": "channelTradeType",
+            "type": "string",
+            "required": false,
+            "enum": [
+              "全部",
+              "外贸",
+              "内贸"
+            ]
+          },
+          {
+            "name": "pageIndex",
+            "type": "integer",
+            "required": false,
+            "default": 1
+          },
+          {
+            "name": "pageSize",
+            "type": "integer",
+            "required": false,
+            "default": 50,
+            "max": 50
+          }
+        ],
+        "note": "按产品、地区与贸易模式（内贸/外贸）检索渠道商、经销代理企业。"
+      },
+      "response": {
+        "record_paths": [
+          "resultList"
+        ],
+        "split_keys": [
+          "resultList.nameId"
+        ],
+        "evidence": [
+          "total",
+          "resultList.nameId",
+          "resultList.name",
+          "resultList.foundTime",
+          "resultList.mainProducts",
+          "resultList.regCapital",
+          "resultList.tagNames"
+        ]
+      },
+      "time": {
+        "basis": "snapshot",
+        "fields": [
+          "resultList.foundTime"
+        ],
+        "note": "当前渠道企业索引快照。"
+      }
+    },
+    "66bf124bf134a4c21b4fc34c": {
+      "tool_name": "prospect_query_search_bidding",
+      "name": "招投标搜索",
+      "group": "discovery",
+      "inputs": {
+        "fields": [
+          {
+            "name": "matchKeyword",
+            "type": "string",
+            "required": false,
+            "description": "招投标项目/标的物关键词。"
+          },
+          {
+            "name": "biddingType",
+            "type": "string",
+            "required": false,
+            "format": "bidding_type_json"
+          },
+          {
+            "name": "searchMode",
+            "type": "string",
+            "required": false,
+            "enum": [
+              "标题匹配",
+              "标的物匹配",
+              "全文匹配"
+            ]
+          },
+          {
+            "name": "biddingRegion",
+            "type": "string",
+            "required": false,
+            "format": "region_json_lol"
+          },
+          {
+            "name": "biddingAnncPubStartTime",
+            "type": "string",
+            "required": false,
+            "format": "date"
+          },
+          {
+            "name": "biddingAnncPubEndTime",
+            "type": "string",
+            "required": false,
+            "format": "date"
+          },
+          {
+            "name": "biddingPurchasingType",
+            "type": "string",
+            "required": false,
+            "format": "purchasing_type_csv"
+          },
+          {
+            "name": "biddingProjectMinAmount",
+            "type": "number",
+            "required": false,
+            "min": 0
+          },
+          {
+            "name": "biddingProjectMaxAmount",
+            "type": "number",
+            "required": false,
+            "min": 0
+          },
+          {
+            "name": "pageIndex",
+            "type": "integer",
+            "required": false,
+            "default": 1
+          },
+          {
+            "name": "pageSize",
+            "type": "integer",
+            "required": false,
+            "default": 50,
+            "max": 50
+          }
+        ],
+        "require_any": [
+          "matchKeyword",
+          "biddingType",
+          "biddingRegion",
+          "biddingAnncPubStartTime",
+          "biddingAnncPubEndTime",
+          "biddingPurchasingType"
+        ],
+        "note": "从公开招投标公告反查采购方与中标方。"
+      },
+      "response": {
+        "record_paths": [
+          "resultList"
+        ],
+        "split_keys": [
+          "resultList.biddingId"
+        ],
+        "evidence": [
+          "total",
+          "resultList.biddingId",
+          "resultList.biddingAnncTitle",
+          "resultList.biddingContent",
+          "resultList.biddingInfoType",
+          "resultList.biddingProjectID",
+          "resultList.biddingEndTime",
+          "resultList.biddingProjectType",
+          "resultList.biddingPublishTime",
+          "resultList.biddingRegion",
+          "resultList.hasFile",
+          "resultList.biddingAgentInfoList",
+          "resultList.biddingPurchasingInfoList",
+          "resultList.biddingWinningInfoList"
+        ]
+      },
+      "time": {
+        "basis": "event",
+        "fields": [
+          "resultList.biddingPublishTime",
+          "resultList.biddingEndTime"
+        ],
+        "note": "以公开招投标公告发布时间为准；属于历史或公开招标事实。"
+      }
+    },
+    "66d5b7e0537c3f61d646c473": {
+      "tool_name": "prospect_query_search_exhibitors",
+      "name": "展商搜索",
+      "group": "discovery",
+      "inputs": {
+        "fields": [
+          {
+            "name": "matchKeyword",
+            "type": "string",
+            "required": false,
+            "description": "参展企业名称关键词。"
+          },
+          {
+            "name": "fairRegion",
+            "type": "string",
+            "required": false
+          },
+          {
+            "name": "fairIndustries",
+            "type": "string",
+            "required": false
+          },
+          {
+            "name": "fairCount",
+            "type": "string",
+            "required": false,
+            "enum": [
+              "5场以下",
+              "5-10场",
+              "10-20场",
+              "20-50场",
+              "50-100场",
+              "100场以上"
+            ]
+          },
+          {
+            "name": "fairBeginTimes",
+            "type": "string",
+            "required": false,
+            "format": "date"
+          },
+          {
+            "name": "fairEndTimes",
+            "type": "string",
+            "required": false,
+            "format": "date"
+          },
+          {
+            "name": "pageIndex",
+            "type": "integer",
+            "required": false,
+            "default": 1
+          },
+          {
+            "name": "pageSize",
+            "type": "integer",
+            "required": false,
+            "default": 50,
+            "max": 50
+          }
+        ],
+        "require_any": [
+          "matchKeyword",
+          "fairRegion",
+          "fairIndustries",
+          "fairCount",
+          "fairBeginTimes",
+          "fairEndTimes"
+        ],
+        "note": "按行业展会专题、地区与参展活跃度检索活跃展商。"
+      },
+      "response": {
+        "record_paths": [
+          "resultList"
+        ],
+        "split_keys": [
+          "resultList.nameId",
+          "resultList.fairId"
+        ],
+        "evidence": [
+          "total",
+          "resultList.nameId",
+          "resultList.name",
+          "resultList.foundTime",
+          "resultList.operStatus",
+          "resultList.entityType",
+          "resultList.fairCount",
+          "resultList.enterpriseScale",
+          "resultList.legalRepresentative",
+          "resultList.fairId",
+          "resultList.fairName",
+          "resultList.fairBeginTime",
+          "resultList.latestFairBeginTime",
+          "resultList.fairIndustries",
+          "resultList.fairExhibitsRange",
+          "resultList.address",
+          "resultList.industry",
+          "resultList.regCapital",
+          "resultList.enterpriseInfo",
+          "resultList.latestFair"
+        ]
+      },
+      "time": {
+        "basis": "event",
+        "fields": [
+          "resultList.fairBeginTime",
+          "resultList.latestFairBeginTime"
+        ],
+        "note": "参展记录按展会举办时间归集。"
+      }
+    },
+    "6858cfe89ae50a5069dfe1f4": {
+      "tool_name": "prospect_query_high_potential_cohort",
+      "name": "高潜企业客群",
+      "group": "discovery",
+      "inputs": {
+        "fields": [
+          {
+            "name": "province",
+            "type": "string",
+            "required": false
+          },
+          {
+            "name": "city",
+            "type": "string",
+            "required": false
+          },
+          {
+            "name": "district",
+            "type": "string",
+            "required": false
+          },
+          {
+            "name": "pageIndex",
+            "type": "integer",
+            "required": false,
+            "default": 1
+          },
+          {
+            "name": "pageSize",
+            "type": "integer",
+            "required": false,
+            "default": 10,
+            "max": 10
+          }
+        ],
+        "require_any": [
+          "province",
+          "city",
+          "district"
+        ],
+        "note": "按省市区获取具备高企/创新型中小企业/专精特新培育潜力的区域高潜企业客群（每页最多 10 条）。"
+      },
+      "response": {
+        "record_paths": [
+          "resultList"
+        ],
+        "split_keys": [
+          "resultList.nameId"
+        ],
+        "evidence": [
+          "total",
+          "resultList.nameId",
+          "resultList.name",
+          "resultList.socialCreditCode",
+          "resultList.regNumber",
+          "resultList.isPotentialHighTechEnterprise",
+          "resultList.isPotentialInnovativeSME",
+          "resultList.isPotentialSpecializedAndNewSME",
+          "resultList.isPotentialSpecializedAndNewGiant"
+        ]
+      },
+      "time": {
+        "basis": "snapshot",
+        "fields": [],
+        "note": "当前区域培育高潜企业快照。"
+      }
+    },
+    "66dbccbec7a7e3460f5e613f": {
+      "tool_name": "prospect_query_enterprise_base",
+      "name": "工商照面",
+      "group": "enrichment",
+      "inputs": {
+        "fields": [
+          {
+            "name": "matchKeyword",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "keywordType",
+            "type": "string",
+            "required": false,
+            "default": "name",
+            "enum": [
+              "name",
+              "nameId",
+              "regNumber",
+              "socialCreditCode"
+            ]
+          }
+        ]
+      },
+      "response": {
+        "record_paths": [
+          "$"
+        ],
+        "split_keys": [],
+        "evidence": [
+          "name",
+          "socialCreditCode",
+          "regNumber",
+          "orgCode",
+          "formerNames",
+          "legalRepresentative",
+          "address",
+          "addressValue.province",
+          "addressValue.city",
+          "addressValue.district",
+          "industry.firstIndustry",
+          "industry.firstIndustryCode",
+          "industry.secondIndustry",
+          "industry.secondIndustryCode",
+          "industry.thirdIndustry",
+          "industry.thirdIndustryCode",
+          "industry.fourthIndustry",
+          "industry.fourthIndustryCode",
+          "industry.originCode",
+          "industry.originName",
+          "foundTime",
+          "enterpriseType",
+          "operStatus",
+          "regCapital",
+          "payAmountCount",
+          "calEnterpriseScale",
+          "business",
+          "businessTerm",
+          "licensingDate",
+          "registrationAuthority",
+          "deactivateDate",
+          "deactivateReason",
+          "revokeDate",
+          "revokeReason"
+        ]
+      },
+      "time": {
+        "basis": "snapshot",
+        "fields": [
+          "foundTime",
+          "licensingDate",
+          "deactivateDate",
+          "revokeDate"
+        ],
+        "note": "工商登记当前快照；不还原历史时点状态。"
+      }
+    },
+    "669e531ce1fd7bff82321d8d": {
+      "tool_name": "prospect_query_enterprise_tags",
+      "name": "企业标签",
+      "group": "enrichment",
+      "inputs": {
+        "fields": [
+          {
+            "name": "matchKeyword",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "keywordType",
+            "type": "string",
+            "required": false,
+            "default": "name",
+            "enum": [
+              "name",
+              "nameId",
+              "regNumber",
+              "socialCreditCode"
+            ]
+          }
+        ]
+      },
+      "response": {
+        "record_paths": [
+          "$"
+        ],
+        "split_keys": [],
+        "evidence": [
+          "businessTags",
+          "enterpriseClassification",
+          "enterpriseScaleAlgValue",
+          "hasStock",
+          "isHighTechEnterprise",
+          "isSpecializedAndNew",
+          "isSpecializedAndNewGiant",
+          "isUnicornEnterprise",
+          "isGazelleEnterprise",
+          "isTopEnterprise",
+          "isAnomaly",
+          "operStatus",
+          "financingSeries"
+        ]
+      },
+      "time": {
+        "basis": "snapshot",
+        "fields": [],
+        "note": "企业标签为当前快照。"
+      }
+    },
+    "67f395f086f49583db6a7939": {
+      "tool_name": "prospect_query_enterprise_metrics",
+      "name": "企业指标",
+      "group": "enrichment",
+      "inputs": {
+        "fields": [
+          {
+            "name": "matchKeyword",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "keywordType",
+            "type": "string",
+            "required": false,
+            "default": "name",
+            "enum": [
+              "name",
+              "nameId",
+              "regNumber",
+              "socialCreditCode"
+            ]
+          }
+        ]
+      },
+      "response": {
+        "record_paths": [
+          "$"
+        ],
+        "split_keys": [],
+        "evidence": [
+          "enterpriseSize",
+          "isMicroEnterprise",
+          "isAboveScaleIndustry",
+          "isAboveScaleWholesaleRetail",
+          "isAboveScaleAccommodationCatering",
+          "isAboveScaleService"
+        ]
+      },
+      "time": {
+        "basis": "snapshot",
+        "fields": [],
+        "note": "企业四档规模与规上/限上标识当前快照。"
+      }
+    },
+    "675cea1f0e009a9ea37edaa1": {
+      "tool_name": "prospect_query_enterprise_search",
+      "name": "关键词查询企业",
+      "group": "enrichment",
+      "inputs": {
+        "fields": [
+          {
+            "name": "matchKeyword",
+            "type": "string",
+            "required": true,
+            "description": "待核验企业名称、曾用名或业务关键词。"
+          },
+          {
+            "name": "pageIndex",
+            "type": "integer",
+            "required": false,
+            "default": 1
+          },
+          {
+            "name": "pageSize",
+            "type": "integer",
+            "required": false,
+            "default": 10,
+            "max": 50
+          }
+        ],
+        "note": "仅传 matchKeyword 与可选 pageIndex/pageSize，不传 keywordType；用于排除名单主体核验或模糊查找。"
+      },
+      "response": {
+        "record_paths": [
+          "resultList"
+        ],
+        "split_keys": [
+          "resultList.nameId"
+        ],
+        "evidence": [
+          "total",
+          "resultList.nameId",
+          "resultList.name",
+          "resultList.address",
+          "resultList.annualTurnover",
+          "resultList.enterpriseType",
+          "resultList.foundTime",
+          "resultList.homepage",
+          "resultList.legalRepresentative",
+          "resultList.legalRepresentativeId",
+          "resultList.logo",
+          "resultList.operStatus",
+          "resultList.regCapitalCoinType",
+          "resultList.regCapitalValue",
+          "resultList.catchReason"
+        ]
+      },
+      "time": {
+        "basis": "snapshot",
+        "fields": [
+          "resultList.foundTime"
+        ],
+        "note": "当前候选企业检索快照。"
+      }
+    },
+    "66aa4eac4bb1f40b86c46ebd": {
+      "tool_name": "prospect_query_factory_info",
+      "name": "工厂信息",
+      "group": "enrichment",
+      "inputs": {
+        "fields": [
+          {
+            "name": "matchKeyword",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "keywordType",
+            "type": "string",
+            "required": false,
+            "default": "name",
+            "enum": [
+              "name",
+              "nameId",
+              "regNumber",
+              "socialCreditCode"
+            ]
+          }
+        ]
+      },
+      "response": {
+        "record_paths": [
+          "$"
+        ],
+        "split_keys": [],
+        "evidence": [
+          "description",
+          "foundTime",
+          "factoryScale",
+          "factoryAreaValue",
+          "factoryTypeList",
+          "factoryControlOemMode",
+          "factoryInspectionType",
+          "factoryAddress",
+          "assemblyLine",
+          "boarderStaffNumber",
+          "inspectionStaffNumber",
+          "inspectionGroup",
+          "isReceiveForeignOrder",
+          "isSupportProofing",
+          "mainDeviceCount",
+          "mainDeviceList",
+          "companyTechnicList",
+          "enterpriseCertification",
+          "managementSystemCertification",
+          "clients",
+          "agentBrandInfo",
+          "materialSupplyTime",
+          "monthlyProductionAmountValue",
+          "accountPeriodRisk",
+          "annualTurnoverAlgValueV2",
+          "enterpriseScaleAlgValueV2",
+          "regCapital"
+        ]
+      },
+      "time": {
+        "basis": "snapshot",
+        "fields": [
+          "foundTime"
+        ],
+        "note": "工厂产能、产线、设备与认证当前快照。"
+      }
+    },
+    "66b71b498dd25dbfbe8b0a90": {
+      "tool_name": "prospect_query_enterprise_channels",
+      "name": "企业渠道信息",
+      "group": "enrichment",
+      "inputs": {
+        "fields": [
+          {
+            "name": "matchKeyword",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "keywordType",
+            "type": "string",
+            "required": false,
+            "default": "name",
+            "enum": [
+              "name",
+              "nameId",
+              "regNumber",
+              "socialCreditCode"
+            ]
+          }
+        ]
+      },
+      "response": {
+        "record_paths": [
+          "$"
+        ],
+        "split_keys": [],
+        "evidence": [
+          "description",
+          "foundTime",
+          "businessScopeList",
+          "channelTypeList",
+          "tradeModelList",
+          "domesticMainMarketList",
+          "domesticTradeSourceList",
+          "foreignMainMarketList",
+          "foreignMainMarketValueList",
+          "productList",
+          "productBrandList",
+          "shopNum"
+        ]
+      },
+      "time": {
+        "basis": "snapshot",
+        "fields": [
+          "foundTime"
+        ],
+        "note": "用于甄别候选主体是渠道经销/代理还是终端工厂。"
+      }
+    },
+    "66b338e274bf098447db7f09": {
+      "tool_name": "prospect_query_recruitment_details",
+      "name": "招聘明细",
+      "group": "enrichment",
+      "inputs": {
+        "fields": [
+          {
+            "name": "matchKeyword",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "keywordType",
+            "type": "string",
+            "required": false,
+            "default": "name",
+            "enum": [
+              "name",
+              "nameId",
+              "regNumber",
+              "socialCreditCode"
+            ]
+          },
+          {
+            "name": "pageIndex",
+            "type": "integer",
+            "required": false,
+            "default": 1
+          },
+          {
+            "name": "pageSize",
+            "type": "integer",
+            "required": false,
+            "default": 50,
+            "max": 50
+          }
+        ]
+      },
+      "response": {
+        "record_paths": [
+          "resultList"
+        ],
+        "split_keys": [
+          "resultList.recruitingName",
+          "resultList.recruitingPublishedTime"
+        ],
+        "evidence": [
+          "total",
+          "resultList.recruitingName",
+          "resultList.recruitingDesc",
+          "resultList.recruitingEducation",
+          "resultList.recruitingPublishedTime",
+          "resultList.recruitingSource",
+          "resultList.recruitingCity",
+          "resultList.recruitingDistrict",
+          "resultList.workingAddress",
+          "resultList.workingSalary",
+          "resultList.workingSeniority"
+        ]
+      },
+      "time": {
+        "basis": "event",
+        "fields": [
+          "resultList.recruitingPublishedTime"
+        ],
+        "note": "公开招聘岗位明细及发布时间。"
+      }
+    },
+    "66bf124bf134a4c21b4fc2fa": {
+      "tool_name": "prospect_query_enterprise_bids",
+      "name": "企业招投标信息",
+      "group": "enrichment",
+      "inputs": {
+        "fields": [
+          {
+            "name": "matchKeyword",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "keywordType",
+            "type": "string",
+            "required": false,
+            "default": "name",
+            "enum": [
+              "name",
+              "nameId",
+              "regNumber",
+              "socialCreditCode"
+            ]
+          },
+          {
+            "name": "pageIndex",
+            "type": "integer",
+            "required": false,
+            "default": 1
+          },
+          {
+            "name": "pageSize",
+            "type": "integer",
+            "required": false,
+            "default": 50,
+            "max": 50
+          }
+        ]
+      },
+      "response": {
+        "record_paths": [
+          "resultList"
+        ],
+        "split_keys": [
+          "resultList.biddingId"
+        ],
+        "evidence": [
+          "total",
+          "resultList.biddingId",
+          "resultList.title",
+          "resultList.infoType",
+          "resultList.role",
+          "resultList.publishDate",
+          "resultList.projectAmount",
+          "resultList.projectRegion",
+          "resultList.subjectMatterList",
+          "resultList.purchasingBidderList",
+          "resultList.winningBidderList"
+        ]
+      },
+      "time": {
+        "basis": "event",
+        "fields": [
+          "resultList.publishDate"
+        ],
+        "note": "企业历史公开招投标记录与角色（招标方/中标方）。"
+      }
+    },
+    "66a0f258ce3408eb23b56706": {
+      "tool_name": "prospect_query_enterprise_domains",
+      "name": "域名信息",
+      "group": "enrichment",
+      "inputs": {
+        "fields": [
+          {
+            "name": "matchKeyword",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "keywordType",
+            "type": "string",
+            "required": false,
+            "default": "name",
+            "enum": [
+              "name",
+              "nameId",
+              "regNumber",
+              "socialCreditCode"
+            ]
+          },
+          {
+            "name": "pageIndex",
+            "type": "integer",
+            "required": false,
+            "default": 1
+          },
+          {
+            "name": "pageSize",
+            "type": "integer",
+            "required": false,
+            "default": 50,
+            "max": 50
+          }
+        ]
+      },
+      "response": {
+        "record_paths": [
+          "resultList"
+        ],
+        "split_keys": [
+          "resultList.domainName"
+        ],
+        "evidence": [
+          "total",
+          "resultList.domainName",
+          "resultList.domainUrl",
+          "resultList.filingAuditTime",
+          "resultList.isHomePage",
+          "resultList.websiteRecord"
+        ]
+      },
+      "time": {
+        "basis": "event",
+        "fields": [
+          "resultList.filingAuditTime"
+        ],
+        "note": "备案域名与审核时间。"
+      }
+    },
+    "66bf124bf134a4c21b4fc2cb": {
+      "tool_name": "prospect_query_enterprise_website",
+      "name": "企业官网信息",
+      "group": "enrichment",
+      "inputs": {
+        "fields": [
+          {
+            "name": "matchKeyword",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "keywordType",
+            "type": "string",
+            "required": false,
+            "default": "name",
+            "enum": [
+              "name",
+              "nameId",
+              "regNumber",
+              "socialCreditCode"
+            ]
+          }
+        ]
+      },
+      "response": {
+        "record_paths": [
+          "$"
+        ],
+        "split_keys": [],
+        "evidence": [
+          "domainServiceOnLineList",
+          "domain400Phone",
+          "domainAppDownload",
+          "domainApplyTrial",
+          "domainCustomerCase",
+          "domainEnglishVersion",
+          "domainHttps",
+          "domainJoinUs",
+          "domainLogin",
+          "domainMerchant",
+          "domainSolution",
+          "domainStatsModule"
+        ]
+      },
+      "time": {
+        "basis": "snapshot",
+        "fields": [],
+        "note": "官网功能模块与服务特征快照。"
+      }
+    },
+    "66a248f381d41651f2689d95": {
+      "tool_name": "prospect_query_enterprise_operating_anomalies",
+      "name": "经营异常",
+      "group": "risk",
+      "inputs": {
+        "fields": [
+          {
+            "name": "matchKeyword",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "keywordType",
+            "type": "string",
+            "required": false,
+            "default": "name",
+            "enum": [
+              "name",
+              "nameId",
+              "regNumber",
+              "socialCreditCode"
+            ]
+          }
+        ]
+      },
+      "response": {
+        "record_paths": [
+          "anomalyList"
+        ],
+        "split_keys": [
+          "anomalyList.createDate"
+        ],
+        "evidence": [
+          "anomalyCount",
+          "anomalyList"
+        ]
+      },
+      "time": {
+        "basis": "event",
+        "fields": [
+          "anomalyList.createDate",
+          "anomalyList.removeDate"
+        ],
+        "note": "经营异常列入与移出记录。"
+      }
+    },
+    "66bb1aa834d3cd3e43928163": {
+      "tool_name": "prospect_query_enterprise_litigation",
+      "name": "法律诉讼风险概况",
+      "group": "risk",
+      "inputs": {
+        "fields": [
+          {
+            "name": "matchKeyword",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "keywordType",
+            "type": "string",
+            "required": false,
+            "default": "name",
+            "enum": [
+              "name",
+              "nameId",
+              "regNumber",
+              "socialCreditCode"
+            ]
+          }
+        ]
+      },
+      "response": {
+        "record_paths": [
+          "$"
+        ],
+        "split_keys": [],
+        "evidence": [
+          "caTotal",
+          "caList",
+          "caLianTotal",
+          "caLianList",
+          "caKaitingTotal",
+          "caKaitingList",
+          "jdTotal",
+          "jdList",
+          "enforcementTotal",
+          "enforcementList",
+          "edTotal",
+          "edList",
+          "limitedTotal",
+          "limitedList"
+        ]
+      },
+      "time": {
+        "basis": "snapshot",
+        "fields": [],
+        "note": "涉诉、被执行、失信与限高概况，用于潜客风险排查。"
+      }
+    },
+    "66a0c04f3049600c5e865304": {
+      "tool_name": "prospect_query_enterprise_contacts",
+      "name": "联系方式",
+      "group": "reach",
+      "inputs": {
+        "fields": [
+          {
+            "name": "matchKeyword",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "keywordType",
+            "type": "string",
+            "required": false,
+            "default": "name",
+            "enum": [
+              "name",
+              "nameId",
+              "regNumber",
+              "socialCreditCode"
+            ]
+          },
+          {
+            "name": "contactType",
+            "type": "integer",
+            "required": false,
+            "min": 0,
+            "max": 2,
+            "enum": [
+              0,
+              1,
+              2
+            ]
+          }
+        ],
+        "note": "仅在用户明确开启触达信息查询时调用；返回经过合规清洗的公开企业联系方式。"
+      },
+      "response": {
+        "record_paths": [
+          "contactList"
+        ],
+        "split_keys": [
+          "contactList.contact"
+        ],
+        "evidence": [
+          "contactCount",
+          "contactList"
+        ]
+      },
+      "time": {
+        "basis": "snapshot",
+        "fields": [],
+        "note": "当前公开联系方式快照；触达前请遵守合规要求。"
+      }
+    },
+    "6786528b1677add9f934358f": {
+      "tool_name": "prospect_query_office_details",
+      "name": "办公地址明细",
+      "group": "reach",
+      "inputs": {
+        "fields": [
+          {
+            "name": "matchKeyword",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "keywordType",
+            "type": "string",
+            "required": false,
+            "default": "name",
+            "enum": [
+              "name",
+              "nameId",
+              "regNumber",
+              "socialCreditCode"
+            ]
+          },
+          {
+            "name": "address",
+            "type": "string",
+            "required": false
+          },
+          {
+            "name": "pageIndex",
+            "type": "integer",
+            "required": false,
+            "default": 1
+          },
+          {
+            "name": "pageSize",
+            "type": "integer",
+            "required": false,
+            "default": 10,
+            "max": 10
+          }
+        ],
+        "note": "查询企业实际办公地址与所在园区（每页最多 10 条），辅助属地拜访与多照识别。"
+      },
+      "response": {
+        "record_paths": [
+          "resultList"
+        ],
+        "split_keys": [
+          "resultList.estateId"
+        ],
+        "evidence": [
+          "total",
+          "resultList.officeAddress",
+          "resultList.officeSourceType",
+          "resultList.officeSettleType",
+          "resultList.estateName",
+          "resultList.estateId"
+        ]
+      },
+      "time": {
+        "basis": "snapshot",
+        "fields": [],
+        "note": "当前办公地址明细快照。"
+      }
+    }
+  }
+}

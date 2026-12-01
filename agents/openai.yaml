@@ -1,0 +1,4 @@
+interface:
+  display_name: "潜在客户挖掘"
+  short_description: "前置调研定方向 + 236 字段多高筛预览确认（含全量与预算）+ 零重发账本复放，交付全中文 6-Sheet Excel 与默认全屏磨砂 HUD / 5 配色切换 / 吸顶导航作战大屏 HTML。"
+  default_prompt: "使用 $prospect-mining-skill 为我挖掘潜在客户。收到业务介绍后，先做 1 轮联网行业速研并用紧凑调研确认卡对齐方向（若无硬性人数/资本门槛，不在筛选中强行限制，留到作战大屏 7 维工作台动态分层）；多高筛预览后必须把各组命中总量、首页样本与调用预算发给我，明确确认【是否修改条件】与【是否全量导出上作战地图 HTML 和全量 Excel（推荐 --composite-mode anchor_weighted --export-all --enrich-top 50 --no-aux-channels）】。阶段 4 按 references/host-agent-playbook.md 撰写严格采用 B2B 商业中文表述的语义研判与联网核验（严禁暴露 G1_core_scene、anchor_weighted、无规模资本门槛 等内部术语或预测成交概率），阶段 5 严格按 ai_review_pack.json 的 stage5_replay.command 原参数复放完成零新增调用交付，并自检 6-Sheet Excel 与多配色全屏 HUD 大屏无泄露、无报错后再汇总路径给我。"
