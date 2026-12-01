@@ -2217,66 +2217,10 @@
         "note": "涉诉、被执行、失信与限高概况，用于潜客风险排查。"
       }
     },
-    "66a0c04f3049600c5e865304": {
-      "tool_name": "prospect_query_enterprise_contacts",
-      "name": "联系方式",
-      "group": "reach",
-      "inputs": {
-        "fields": [
-          {
-            "name": "matchKeyword",
-            "type": "string",
-            "required": true
-          },
-          {
-            "name": "keywordType",
-            "type": "string",
-            "required": false,
-            "default": "name",
-            "enum": [
-              "name",
-              "nameId",
-              "regNumber",
-              "socialCreditCode"
-            ]
-          },
-          {
-            "name": "contactType",
-            "type": "integer",
-            "required": false,
-            "min": 0,
-            "max": 2,
-            "enum": [
-              0,
-              1,
-              2
-            ]
-          }
-        ],
-        "note": "仅在用户明确开启触达信息查询时调用；返回经过合规清洗的公开企业联系方式。"
-      },
-      "response": {
-        "record_paths": [
-          "contactList"
-        ],
-        "split_keys": [
-          "contactList.contact"
-        ],
-        "evidence": [
-          "contactCount",
-          "contactList"
-        ]
-      },
-      "time": {
-        "basis": "snapshot",
-        "fields": [],
-        "note": "当前公开联系方式快照；触达前请遵守合规要求。"
-      }
-    },
     "6786528b1677add9f934358f": {
       "tool_name": "prospect_query_office_details",
       "name": "办公地址明细",
-      "group": "reach",
+      "group": "enrich",
       "inputs": {
         "fields": [
           {

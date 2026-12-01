@@ -516,7 +516,6 @@ def _finalize_candidate_records(
             "anomaly_count": int(item.get("anomaly_count") or 0),
             "litigation_severe_count": int(item.get("litigation_severe_count") or 0),
             "homepage": str(item.get("homepage") or "-"),
-            "contacts_display": str(item.get("contacts_display") or "未授权查询"),
             "office_address": str(item.get("office_address") or "-"),
             "enrichment_level": str(item.get("enrichment_level") or ("recall_only" if not synthetic_demo and not item.get("business_scope") and not item.get("socialCreditCode") else "standard")),
             "location_source": str(item.get("location_source") or ("工商照面实核" if item.get("business_scope") else "高筛归属")),
@@ -1351,6 +1350,24 @@ async def _run_async_filter_export(
     }
 
 
+def _select_filter_fetch_mode(
+    desired: int,
+    grp_total: int | None,
+    *,
+    force_async: bool = False,
+    sync_cap: int = 500,
+) -> str:
+    """Automatically choose sync_paged (<=500), sharded_sync (501-1000), or async_export (>1000) by pool scope."""
+    eff_desired = max(0, int(desired))
+    if isinstance(grp_total, int) and grp_total >= 0:
+        eff_desired = min(eff_desired, grp_total)
+    if eff_desired <= sync_cap:
+        return "sync_paged"
+    if eff_desired > ASYNC_EXPORT_THRESHOLD or force_async:
+        return "async_export"
+    return "sharded_sync"
+
+
 async def _pull_tag_group_rows(
     client: ProspectMCPClient,
     ledger: QueryLedger,
@@ -1413,8 +1430,9 @@ async def _pull_tag_group_rows(
             "budget_capped": False,
         }
 
+    fetch_mode = _select_filter_fetch_mode(eff_total, t_total, force_async=async_export, sync_cap=sync_cap)
     async_meta: dict[str, Any] | None = None
-    if eff_total > sync_cap and (async_export or eff_total > ASYNC_EXPORT_THRESHOLD):
+    if fetch_mode == "async_export":
         try:
             async_res = await _run_async_filter_export(
                 client, ledger, tgrp["advanced_filter_json"], min(eff_total, 100000)
@@ -1456,7 +1474,7 @@ async def _pull_tag_group_rows(
         except Exception:
             pass
 
-    if eff_total > sync_cap:
+    if fetch_mode in ("async_export", "sharded_sync") and eff_total > sync_cap:
         try:
             sharded_rows, shard_capped = await _sharded_sync_pull(
                 client, ledger, tgrp["advanced_filter"], products_called, sync_cap=sync_cap
@@ -1640,7 +1658,7 @@ async def run_live_preview(
             f"请确认是否微调条件，并选择是否全量导出生成作战地图与交付全量 Excel。"
         )
     elif isinstance(primary_total, int) and primary_total > 50000:
-        recommendation = f"主高筛组命中 {primary_total:,} 家偏宽泛，建议先收窄条件或启用 async 异步导出后再生成全量作战地图与 Excel。"
+        recommendation = f"主高筛组命中 {primary_total:,} 家偏宽泛，建议先收窄条件（若需全量导出，Skill 将自动创建异步导出任务）后再生成全量作战地图与 Excel。"
 
     n_est = primary_total if isinstance(primary_total, int) and primary_total > 0 else 100
     will_async = isinstance(primary_total, int) and primary_total > ASYNC_EXPORT_THRESHOLD
@@ -1740,7 +1758,6 @@ async def run_live_pipeline(
     async_export: bool = False,
     tag_by_filter: str = "auto",
     enrich_depth: str = "standard",
-    include_contacts: bool = False,
     enable_aux_channels: bool = True,
     ai_judgments_raw: dict[str, Any] | None = None,
     web_intel_raw: dict[str, Any] | None = None,
@@ -1829,7 +1846,7 @@ async def run_live_pipeline(
 
         first_rows = first_data.get("resultList") if isinstance(first_data.get("resultList"), list) else []
 
-        # Determine how many records to pull from this group
+        # Determine how many records to pull from this group (skill auto-selects sync / sharded / async by scope)
         if export_all:
             if grp["group_id"] == "G1_core_scene":
                 target_for_grp = min(grp_total or len(first_rows), 100000)
@@ -1839,23 +1856,31 @@ async def run_live_pipeline(
         else:
             if grp["role"] == "exclude_diff":
                 target_for_grp = min(grp_total or 100, sync_recall_cap, max(50, min(200, int(max_leads))))
+            elif grp["group_id"] == "G1_core_scene":
+                raw_lim = max(50, int(max_leads))
+                target_for_grp = min(grp_total or raw_lim, raw_lim, 100000)
             else:
                 target_for_grp = min(grp_total or max(50, int(max_leads)), sync_recall_cap, max(50, int(max_leads)))
 
         used_full_g1 = False
         if (
             grp["group_id"] == "G1_core_scene"
-            and export_all
-            and grp_total
-            and grp_total > sync_recall_cap
             and not budget_capped
+            and (grp_total is None or grp_total > len(first_rows))
         ):
-            # Step 1A: 名单 > 1,000 家（或显式 --async-export）自动走异步导出任务流：
+            g1_fetch_mode = _select_filter_fetch_mode(
+                target_for_grp,
+                grp_total,
+                force_async=async_export,
+                sync_cap=sync_recall_cap,
+            )
+            # Step 1A: 圈定拉取范围 > 1,000 家（或显式覆写）自动走异步导出任务流：
             # 690460c0 创建任务 -> 6909ea11 高筛条件组获取名单轮询进度 -> 下载全量清单解析
-            if async_export or grp_total > ASYNC_EXPORT_THRESHOLD:
+            if g1_fetch_mode == "async_export":
+                max_cnt = min(100000, max(1, target_for_grp))
                 try:
                     async_res = await _run_async_filter_export(
-                        client, ledger, grp["advanced_filter_json"], min(grp_total, 100000)
+                        client, ledger, grp["advanced_filter_json"], max_cnt
                     )
                     products_called.add("690460c084846dd1c939abef")
                     if async_res["task_id"]:
@@ -1888,8 +1913,8 @@ async def run_live_pipeline(
                 except Exception:
                     pass
 
-            # Step 1B: Automatic disjoint (address × industriesV2 × foundTime) sharded pull across ALL hits
-            if not used_full_g1 and not budget_capped:
+            # Step 1B: 501–1,000 家（或异步不可用时的兜底）自动执行互斥分片拉取
+            if not used_full_g1 and not budget_capped and g1_fetch_mode in ("async_export", "sharded_sync"):
                 try:
                     sharded_rows, shard_capped = await _sharded_sync_pull(
                         client, ledger, grp["advanced_filter"], products_called, sync_cap=sync_recall_cap
@@ -2259,22 +2284,6 @@ async def run_live_pipeline(
                     item["litigation_severe_count"] = severe
             if budget_capped:
                 continue
-
-        if include_contacts and not budget_capped:
-            try:
-                ct = (await ledger.execute("prospect_query_enterprise_contacts", base_args, client.call))[0]
-                products_called.add("66a0c04f3049600c5e865304")
-                c_list = ct.get("contactList") if isinstance(ct.get("contactList"), list) else []
-                item["contacts_display"] = " / ".join(
-                    str(x.get("contact")) for x in c_list[:3] if x.get("contact")
-                ) or "无公开记录"
-            except (BillingUnknownLockError, LedgerMismatchError):
-                raise
-            except BudgetExceededError:
-                budget_capped = True
-                continue
-            except Exception:
-                item["contacts_display"] = "查询失败"
 
     # 5. Set-Based High-Filter Tagging (G1 ∩ TagCondition): stamp whole pool cheaply after Top-K enrichment
     tag_plan = strategy_bundle.get("tag_filter_plan") or {"inherited_tags": [], "groups": []}

@@ -1,6 +1,6 @@
 # 潜在客户挖掘
 
-一个可被本地智能体使用的 HandaaS 潜在客户挖掘 Skill。连接 `prospect-mining-mcp-server` 的 30 个查询工具，用户只需描述自身产品与目标客群（例如“使用潜在客户挖掘，为我找珠三角新能源动力电池与储能工厂的工业视觉质检客户”），智能体先做联网速研与需求确认，再编译旷湖 236 字段多高筛组合与高筛集合全池打标（替代昂贵的全池单企明细调用），经预览确认命中总量与调用预算、大批量异步导出、去重排险、AI 逐企商业研判与零新增调用缓存复放，输出全中文 B2B 话术的 6-Sheet 销售 Excel、默认全屏磨砂 HUD 作战指挥大屏 HTML、Markdown 与 JSON 报告；名单、策略与查询账本留在本地。
+一个可被本地智能体使用的 HandaaS 潜在客户挖掘 Skill。连接 `prospect-mining-mcp-server` 的 29 个查询工具，用户只需描述自身产品与目标客群（例如“使用潜在客户挖掘，为我找珠三角新能源动力电池与储能工厂的工业视觉质检客户”），智能体先做联网速研与需求确认，再编译旷湖 236 字段多高筛组合与高筛集合全池打标（替代昂贵的全池单企明细调用），经预览确认命中总量与调用预算、按范围自动决策异步导出、去重排险、AI 逐企商业研判与零新增调用缓存复放，输出全中文 B2B 话术的 6-Sheet 销售 Excel、默认全屏磨砂 HUD 作战指挥大屏 HTML、Markdown 与 JSON 报告；名单、策略与查询账本留在本地。
 
 > 本 Skill 不托管用户账户或 API 密钥。线上接入请使用本 Skill 专属 `PROSPECT_MINING_MCP_TOKEN` 并仅保存于客户端私有密钥/环境变量中；本地联调仅由同级 MCP 服务 `.env` 持有网关凭据。所有高筛与工商数据均为客观公开事实，严禁编造购买意向或成交概率。
 
@@ -30,7 +30,7 @@ python3 -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt
    - GitHub：https://github.com/handaas/prospect-mining-skill
    - Gitee 镜像：https://gitee.com/handaas/prospect-mining-skill
    安装依赖并确认 Node.js 与离线 ECharts 就绪（python scripts/validate_config.py --allow-placeholders）。
-2. 使用本 Skill 专属变量 PROSPECT_MINING_MCP_URL 与 PROSPECT_MINING_MCP_TOKEN（原样保留字符、不放入 URL、不手动加 Bearer、不配置共享 Token；令牌由你保管，请勿泄露），运行 python scripts/mcp_client.py ping 与 tools 核对 30 个 prospect_query_* 工具。
+2. 使用本 Skill 专属变量 PROSPECT_MINING_MCP_URL 与 PROSPECT_MINING_MCP_TOKEN（原样保留字符、不放入 URL、不手动加 Bearer、不配置共享 Token；令牌由你保管，请勿泄露），运行 python scripts/mcp_client.py ping 与 tools 核对 29 个 prospect_query_* 工具。
 3. 正式执行前须先做 1 轮联网行业速研 + 一屏调研确认卡对齐方向，然后执行 --preview --live 并把各高筛通道命中量、样本与预算估算发我确认「是否修改条件」及「是否全量导出」，获确认后按选定方案执行真实查询、AI 逐企研判与阶段 5 同参零新增调用缓存复放；--dry-run 仅用于离线演示与本地预检，不访问上游接口。
 4. 仅返回脱敏摘要：安装目录、连接模式与工具数、真实调用次数、零泄露检验结论以及交付 Excel / HTML 报告路径。
 ```
@@ -55,7 +55,7 @@ python scripts/validate_config.py --allow-placeholders
 
 ## 接入 MCP 服务
 
-本 Skill 配套无状态服务 `prospect-mining-mcp-server`（提供 **30 个 `prospect_query_*` 工具**，涵盖 5 个高筛引擎接口、11 个产业链下游与多维反向召回接口、14 个候选补全/风险排查/可选触达接口）。多轮条件组合、SQLite 账本幂等、AI 研判门禁与可视化交付全部在本地 Skill 完成。
+本 Skill 配套无状态服务 `prospect-mining-mcp-server`（提供 **29 个 `prospect_query_*` 工具**，涵盖 5 个高筛引擎接口、11 个产业链下游与多维反向召回接口、13 个候选补全与风险排查接口）。多轮条件组合、高筛命中规模自动同步/分片/异步调度、SQLite 账本幂等、AI 研判门禁与可视化交付全部在本地 Skill 完成。
 
 ### 方式一：Streamable HTTP 模式（推荐线上/跨机使用）
 
@@ -90,8 +90,8 @@ export HANDAAS_UNIFIED_ENV="$HANDAAS_MCP_SERVER_ROOT/prospect-mining-mcp-server/
 ### MCP 连接验证
 
 ```sh
-PROSPECT_LIVE=0 python scripts/mcp_client.py ping    # 仅验证连通与 30 个工具契约，不访问旷湖
-python scripts/mcp_client.py tools                    # 列出已校验的 30 个工具名称与中文标题
+PROSPECT_LIVE=0 python scripts/mcp_client.py ping    # 仅验证连通与 29 个工具契约，不访问旷湖
+python scripts/mcp_client.py tools                    # 列出已校验的 29 个工具名称与中文标题
 ```
 
 > 请使用当前服务默认真实查询模式或清除 `PROSPECT_LIVE=0` 后再正式执行 `--preview --live` / `--live` 查询。`ping` 通过只代表握手与工具清单匹配，不能替代线上产品权限核验。
@@ -128,19 +128,14 @@ python scripts/compose_report.py \
   --tier balanced --composite-mode anchor_weighted --no-aux-channels \
   --export-all --tag-by-filter auto --enrich-top 50 --enrich-depth standard --max-calls 600 --live
 
-# 3B. 【超大名单极致省钱】纯高筛条件组集合全池打标（0 次单企明细调用）+ 大批量异步导出
+# 3B. 【超大名单极致省钱】纯高筛条件组集合全池打标（0 次单企明细调用）+ 自动按规模异步导出
 python scripts/compose_report.py \
   --run vision_q4 \
   --targeting-brief output/vision_q4/targeting_brief.json \
   --composite-mode anchor_weighted --no-aux-channels \
   --export-all --tag-by-filter always --enrich-top 0 --enrich-depth none --max-calls 180 --live
 
-# 3C. 中等规模池（501–1,000 家）也可加 --async-export 强制启用异步任务创建与进度轮询下载
-python scripts/compose_report.py \
-  --run vision_q4 \
-  --targeting-brief output/vision_q4/targeting_brief.json \
-  --composite-mode anchor_weighted --no-aux-channels \
-  --export-all --async-export --enrich-top 50 --max-calls 800 --live
+# （无需手动指定异步导出：Skill 会根据高筛圈定范围大小自动在 ≤500 同步翻页 / 501–1,000 分片 / >1,000 异步导出间切换）
 
 # 4. 阶段 5 零新增调用复放：注入 ai-judgments.json / web-intel.json / executive-brief.json
 # （严格沿用阶段 3 参数并将 --max-calls 锁定为已调用数，可直接执行 ai_review_pack.json 中的 stage5_replay.command）
@@ -171,7 +166,7 @@ python scripts/render_report.py output/vision_q4/report.json
 
 | 文件 | 用途与核心特性 |
 | --- | --- |
-| `潜在客户挖掘清单_<批次>.xlsx` | **6-Sheet 高价值销售决策 Excel**：默认首屏 `核心潜客工作表` 含 31 列（P0/A 色标、核心推荐匹配原因、场景痛点契合点、建议切入部门、首通破冰问题、核实注意点、跟进状态下拉菜单）、`挖掘总览与漏斗`、`疑似同行与渠道隔离`、`已排除与去重记录`、`多源证据明细`、`筛选条件与采集口径`；全工作簿统一业务中文映射，零内部编码 |
+| `潜在客户挖掘清单_<批次>.xlsx` | **6-Sheet 高价值销售决策 Excel**：默认首屏 `核心潜客工作表` 含 30 列（P0/A 色标、核心推荐匹配原因、场景痛点契合点、建议切入部门、首通破冰问题、核实注意点、跟进状态下拉菜单）、`挖掘总览与漏斗`、`疑似同行与渠道隔离`、`已排除与去重记录`、`多源证据明细`、`筛选条件与采集口径`；全工作簿统一业务中文映射，零内部编码 |
 | `report.html` | **默认全屏磨砂 HUD 作战指挥大屏（离线可用）**：内嵌 5 张静态 `<svg>` 图表、无外层突兀滚动条、周围环绕半透明磨砂工作台（支持「纯净大屏」收起与一键「缩小为报告视图」）；顶部配备报告吸顶固定导航栏与 **`↑ 顶部`** 快速回顶；内置 **5 套配色风格一键切换**（暗夜战术橙 / 深空星际蓝 / 翡翠雷达绿 / 鎏金商务紫 / 晴空研报白）同步联动磨砂面板、全部图表、2D 中国地图与 HUD 透视舞台；配备 7 维实时筛选、HUD/2D 切换、战区/全国切换与目标名单 CSV 导出 |
 | `report.md` / `report.json` | 面向 Wiki / 系统消费的 Markdown 简报与仓库统一 JSON 报告骨架（含 `quality_report` 覆盖率统计） |
 | `ai_review_pack.json` / `targeting_brief.json` | 含 `source_sha256`、`available_evidence_fields` 约束及阶段 5 `stage5_replay.command` 自动复放配置的语义研判证据包与编译策略快照 |
@@ -192,7 +187,7 @@ python scripts/render_report.py output/vision_q4/report.json
 python -m unittest discover -s tests -v
 ```
 
-`tests/test_prospect_mining.py` 共包含 17 项离线回归测试，覆盖：30 个 MCP 路由与 236 个允许字段 1:1 对齐、省市归一化与 3 档高筛/多高筛编译、**高筛条件组集合打标编译与零单企明细降本执行**、存量画像导入排重、SQLite 账本幂等与 `billing_unknown` 锁定、超 500 条分片及超 1,000 条异步导出与缓存复放、AI 证据边界门禁与 `b2b_copy_violation` B2B 文案门禁、6-Sheet 工作簿无内部编码泄露验证、`stage5_replay` 自动生成、静态 `<svg>` 预渲染与 HUD 周边底图缺省降级。
+`tests/test_prospect_mining.py` 共包含 17 项离线回归测试，覆盖：29 个 MCP 路由与 236 个允许字段 1:1 对齐、省市归一化与 3 档高筛/多高筛编译、**高筛条件组集合打标编译与零单企明细降本执行**、存量画像导入排重、SQLite 账本幂等与 `billing_unknown` 锁定、超 500 条分片及超 1,000 条自动异步导出与缓存复放、AI 证据边界门禁与 `b2b_copy_violation` B2B 文案门禁、6-Sheet 工作簿无内部编码泄露验证、`stage5_replay` 自动生成、静态 `<svg>` 预渲染与 HUD 周边底图缺省降级。
 
 ## 故障排查
 
@@ -213,5 +208,5 @@ python -m unittest discover -s tests -v
 - [宿主 Agent 执行手册与 JSON 模板](references/host-agent-playbook.md)
 - [236 字段高级筛选 DSL 与多高筛组合指南](references/advanced-filter-dsl.md)
 - [236 字段全量用法手册（实测校准版）](references/filter-fields-236.md)
-- [30 个数据产品与补全深度说明](references/api-reference.md)
+- [29 个数据产品与补全深度说明](references/api-reference.md)
 - [6-Sheet Excel 与报告输出契约](references/report-output.md)

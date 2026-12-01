@@ -1,4 +1,4 @@
-# 30 个旷湖数据产品与 MCP 工具映射
+# 29 个旷湖数据产品与 MCP 工具映射
 
 所有产品定义与参数契约与 `prospect-mining-mcp-server` 保持严格 1:1 同步（见 `assets/product-routes.json`，契约版本 `v1`）。
 
@@ -12,7 +12,7 @@
 | `prospect_query_simple_filter_count` | `690342962e32082a0cfd003a` | 高筛获取总数 | 11 参数轻量高筛总数统计（回退方案） |
 | `prospect_query_simple_filter_list` | `690367b52e32082a0cfd00ba` | 高筛企业列表 | 11 参数轻量高筛分页列表（≤10 条/页） |
 
-> **大批量名单异步导出调用顺序（命中 `> 1,000` 家自动启用）**：① 先调 `prospect_query_advanced_filter_preview`（`690dcb1b`）确认命中量级（单次同步深度上限 `500` 条，`501–1,000` 条支持分片或异步）；② 超过 `1,000` 条需全量交付时，调 `prospect_query_advanced_filter_create_task`（`690460c0` · 高筛条件组创建任务）取得 `taskId`；③ 持续轮询 `prospect_query_advanced_filter_task_result`（`6909ea11` · 高筛条件组获取名单）查询导出进度 `status`，待任务完成返回 `url` 后下载清单文件（`≤100,000` 条）并进入 Excel / 作战地图生成流程。
+> **大批量名单异步导出自动判定规则（Skill 自动识别圈定规模）**：① `pipeline.py` 先调 `prospect_query_advanced_filter_preview`（`690dcb1b`）观察高筛组圈定总量与请求上限（`--export-all` 或 `--max-leads`）；② 由 `_select_filter_fetch_mode` 自动决定拉取路径：`≤ 500` 条走同步翻页，`501–1,000` 条走互斥分片，**超过 `1,000` 条自动调 `prospect_query_advanced_filter_create_task`（`690460c0` · 高筛条件组创建任务）** 取得 `taskId`；③ 自动持续轮询 `prospect_query_advanced_filter_task_result`（`6909ea11` · 高筛条件组获取名单）查询导出进度 `status`，待完成返回 `url` 后下载清单文件（`≤100,000` 条）并进入 Excel / 作战地图生成流程。用户无需手动指定创建任务或轮询。
 
 ## 二、产业链下游与多维反向召回（11 个）
 
@@ -30,7 +30,7 @@
 | `prospect_query_search_exhibitors` | `66d5b7e0537c3f61d646c473` | 展商搜索 | 按展会专题与活跃度筛选参展企业 |
 | `prospect_query_high_potential_cohort` | `6858cfe89ae50a5069dfe1f4` | 高潜企业客群 | 按省市区发现高企/专精特新培育高潜主体 |
 
-## 三、候选补全、核验、风险与可选触达（14 个）
+## 三、候选补全、核验与风险排查（13 个）
 
 | 工具名 | 产品 ID | 产品名 | 所属补全档位 |
 | --- | --- | --- | --- |
@@ -46,5 +46,4 @@
 | `prospect_query_enterprise_domains` | `66a0f258ce3408eb23b56706` | 域名信息 | `deep` / 联网核验辅助 |
 | `prospect_query_enterprise_website` | `66bf124bf134a4c21b4fc2cb` | 企业官网信息 | `deep` |
 | `prospect_query_enterprise_litigation` | `66bb1aa834d3cd3e43928163` | 法律诉讼风险概况 | `deep` |
-| `prospect_query_enterprise_contacts` | `66a0c04f3049600c5e865304` | 联系方式 | 仅 `--include-contacts` 显式开启 |
 | `prospect_query_office_details` | `6786528b1677add9f934358f` | 办公地址明细 | 按需属地拜访核验 |

@@ -12,7 +12,7 @@ description: 当用户要求“潜在客户挖掘”“精准获客”“根据�
 1. **先调研定方向，再动手挖名单（绝不盲筛）**：用户首轮描述通常偏宽泛（缺少体量偏好、切入场景或渠道/直客区分）。**严禁拿到一句话就直接发起真实查数**；必须先做 1 轮联网快速初研，提出清晰默认假设，并用一张**一屏可答的紧凑调研确认卡**与用户一次收敛方向后，再生成多高筛策略并执行。
 2. **宿主大模型能力深度协同**：不依赖额外第三方 LLM API Key；在行业词库构建、预览去噪、逐企推荐原因与痛点契合分析、Top N 联网动态核验与下轮扩量策略五个环节充分发挥宿主大模型与联网搜索能力，所有语义产出必须经 `scripts/ai_judgments.py` 确定性门禁校验。
 3. **证据诚实与边界纪律**：旷湖返回结果均为工商当前快照或历史公开事实；**严禁编造购买意向、成交概率、成单率或虚构不存在的证据**。联网公开动态信息必须附 `http(s)` 来源 URL 与观测日期，与旷湖结构化数据严格分列。
-4. **账本幂等与零重发保护**：所有 `--live` 上游调用经 `output/<批次>/.state/prospect-queries.sqlite3` 持久化记账；同批次缓存命中零重复调用，遇到 `billing_unknown` 立即锁定禁止自动重发；默认不查联系方式，仅在用户明确要求时通过 `--include-contacts` 开启。
+4. **账本幂等与零重发保护**：所有 `--live` 上游调用经 `output/<批次>/.state/prospect-queries.sqlite3` 持久化记账；同批次缓存命中零重复调用，遇到 `billing_unknown` 立即锁定禁止自动重发。
 5. **高筛条件组集合打标优先（严控单企明细费用）**：面对中大型或超大名单（数百至数万家），**禁止默认对全池逐企调用高额单企明细接口**（`enterprise_base`/`tags`/`metrics`/`anomalies`）；默认启用 `--tag-by-filter auto` 通过 **主池交集高筛条件组（`G1 ∩ TagCondition`）** 以极少量集合查询（叠加零调用约束继承、空集 1 次快跳、全池 1 次短接与 `>1,000` 自动异步导出）批量完成全池资质、生产/ToB 属性、规模分档与注册资本分档打标，仅对 Top K（默认 50）按需做单企深度补全；超大名单可直接采用 `--tag-by-filter always --enrich-top 0 --enrich-depth none` 实现 **0 次单企明细调用**。
 6. **全量可见 + 大屏动态筛选 + B2B 商业中文交付纪律**：当用户需要查看完整市场格局或在大屏自由按规模/注册资本下钻时，不提前拦截企业规模与注册资本，改由高筛集合打标与 `report.html` 的 **7 维动态筛选工作台**实时分层；所有交付 Excel、HTML、Markdown 与报告摘要必须严格采用 B2B 商业中文表述，严禁露出 `G1_core_scene`～`G_neg_peer_diff`、`T_*`、`anchor_weighted`、`weighted_overlap`、`filter_tagged`、`recall_only`、`UTC`、`无规模资本门槛` 等内部工程字样（`ai_judgments.py` 已内置 `b2b_copy_violation` 硬门禁）。
 
@@ -26,7 +26,7 @@ description: 当用户要求“潜在客户挖掘”“精准获客”“根据�
 2. **目标客户体量与区域**：是否需要先行设定企业规模/注册资本范围（如仅看大型龙头或中小厂），还是**先覆盖全区域制造企业池，待生成作战地图后再在大屏按规模与注资动态分层筛选**？重点锁定哪些省市？
 3. **期望挖掘的商业角色**：只要**终端直客工厂/使用方**，还是同时纳入**设备集成商/OEM配套伙伴**或**区域经销代理商**？
 4. **标杆参考与排除清单**：是否有 **2–3 家已成交标杆客户名**、存量客户画像 `report.json`（`--profile-report`）或已合作老客/竞品排除名单（`--exclude-file`）？
-5. **本批交付规模与增强项**：默认建议预览确认后采用「**全池导出上地图与 Excel + Top 50 交叉高优深度补全**」；是否需要显式开启公开联系方式查询（`--include-contacts`）？
+5. **本批交付规模与方案偏好**：默认建议预览确认后采用「**高筛条件组集合全池打标 + Top 50 交叉高优深度补全**」，或超高规模名单采用「纯高筛集合打标（0 次单企明细调用）」。
 
 将用户确认的方向结论结构化写入 `targeting-brief.json` 的 `discovery_context`（`value_proposition`、`priority_scenarios`、`target_size_preference`、`exclude_giants`、`typical_decision_depts`、`benchmark_customers`、`deal_size_band`）。若选择全量上屏动态分层，`constraints` 中保留 `"min_scale_staff": null`、`"max_scale_staff": null`、`"min_reg_capital_wan": null`，`target_size_preference` 写为专业 B2B 表述（如 `全景覆盖目标区域大中小型制造企业（支持在作战大屏按规模与注册资本动态分层筛选）`，严禁写 `无规模资本门槛`）。
 
@@ -53,7 +53,7 @@ description: 当用户要求“潜在客户挖掘”“精准获客”“根据�
 - **② 是否全量导出生成作战地图与交付全量 Excel**（透明列明调用次数预算，绝不擅自只拉几个样本充当全量交付，也绝不未经确认消耗大量额度）：
      - **方案 A（推荐 · 高筛集合打标 + Top 50 深度补全）**：`--composite-mode anchor_weighted --export-all --tag-by-filter auto --enrich-top 50 --enrich-depth standard --no-aux-channels`（保留主画像 100% 全量主体进入**作战地图 HTML + 全量 Excel**，`> 1,000` 家自动走 `690460c0` 创建任务 → `6909ea11` 获取名单轮询导出进度并下载清单；先用高筛条件组集合为全池廉价贴齐资质/属性/规模/注资标签，再将单企 4 项深度补全 + AI/联网研判集中于交叉排名前 50 家高优主体）
      - **方案 B（超大名单极致省钱 · 纯高筛集合打标 0 单企明细调用）**：`--composite-mode anchor_weighted --export-all --tag-by-filter always --enrich-top 0 --enrich-depth none --no-aux-channels`（**0 次单企明细调用**，仍依靠高筛集合打标完成全池资质、生产/ToB、规模与注资分档，支持大屏 7 维筛选与 6-Sheet Excel 分类交付）
-     - **方案 C（全量照面精准落点 / 可加 `--async-export`）**：`--composite-mode anchor_weighted --export-all --tag-by-filter auto --enrich-depth base_only --enrich-top -1 --no-aux-channels`（全量拉取 + 全量调取工商照面精准省市/行业/资本，按企计费，适合中小体量；`≤ 1,000` 家想走异步导出可加 `--async-export`）
+     - **方案 C（全量照面精准落点）**：`--composite-mode anchor_weighted --export-all --tag-by-filter auto --enrich-depth base_only --enrich-top -1 --no-aux-channels`（全量拉取 + 全量调取工商照面精准省市/行业/资本，按企计费，适合中小体量；高筛圈定规模由 Skill 自动判定走同步翻页、互斥分片或异步导出，无需手动指定）
      - **方案 D（小规模抽样试跑）**：`--max-leads 100 --enrich-depth standard`（仅取前 100 家深度核验，待验证后再全量导出）
 
 ### 阶段 3：按用户确认的方案执行导出、去重排险与集合打标/分层补全
@@ -105,4 +105,4 @@ python scripts/compose_report.py \
 4. 确认 `report.html` 零外部 CDN、保留 5 张离线静态 `<svg>` 图表，默认全屏磨砂透明 HUD 作战大屏（无突兀外层滚动条）、支持 7 维筛选与 CSV 导出、支持「纯净大屏 / 缩小为报告视图」、报告视图配备底部滚动可见的吸顶导航与 `↑ 顶部` 跳转，以及 5 套内置配色风格一键切换。
 5. 向用户汇总全部交付文件路径及核心量化摘要。
 
-更多细节见：[宿主 Agent 执行手册与 JSON 模板](references/host-agent-playbook.md) · [高筛 DSL 与多高筛组合指南](references/advanced-filter-dsl.md) · [236 字段全量用法手册](references/filter-fields-236.md) · [30 产品接口映射](references/api-reference.md) · [Excel 与报告输出规范](references/report-output.md)。
+更多细节见：[宿主 Agent 执行手册与 JSON 模板](references/host-agent-playbook.md) · [高筛 DSL 与多高筛组合指南](references/advanced-filter-dsl.md) · [236 字段全量用法手册](references/filter-fields-236.md) · [29 产品接口映射](references/api-reference.md) · [Excel 与报告输出规范](references/report-output.md)。

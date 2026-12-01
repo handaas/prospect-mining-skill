@@ -25,8 +25,8 @@ def check_environment(config_path: str | None = None, *, allow_placeholders: boo
     errors: list[str] = []
     warnings: list[str] = []
 
-    if len(ROUTES) != 30:
-        errors.append(f"产品路由数应为 30，当前为 {len(ROUTES)}。")
+    if len(ROUTES) != 29:
+        errors.append(f"产品路由数应为 29，当前为 {len(ROUTES)}。")
     if len(ALLOW_FIELDS) != 236:
         errors.append(f"高筛白名单字段数应为 236，当前为 {len(ALLOW_FIELDS)}。")
 
@@ -70,7 +70,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="校验 prospect-mining-skill 配置与离线图表依赖")
     parser.add_argument("--config", default=None, help="可选配置文件路径")
     parser.add_argument("--allow-placeholders", action="store_true", help="允许占位值或未就绪的远端凭据（dry-run 预检）")
-    parser.add_argument("--ping", action="store_true", help="同时连接 MCP 并校验 30 个工具契约")
+    parser.add_argument("--ping", action="store_true", help="同时连接 MCP 并校验 29 个工具契约")
     args = parser.parse_args()
 
     result = check_environment(args.config, allow_placeholders=args.allow_placeholders)

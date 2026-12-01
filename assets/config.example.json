@@ -10,7 +10,6 @@
     "strategy_tier": "balanced",
     "max_leads": 100,
     "enrich_depth": "standard",
-    "include_contacts": false,
     "max_calls": 400
   }
 }

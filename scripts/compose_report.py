@@ -85,8 +85,6 @@ def _build_stage5_replay(
     if args.tag_profile:
         cmd_parts.extend(["--tag-profile", shlex.quote(args.tag_profile)])
     cmd_parts.extend(["--enrich-depth", shlex.quote(args.enrich_depth)])
-    if args.include_contacts:
-        cmd_parts.append("--include-contacts")
     if args.no_aux_channels:
         cmd_parts.append("--no-aux-channels")
     cmd_parts.extend(["--max-calls", str(max_calls_pin)])
@@ -117,7 +115,6 @@ def _build_stage5_replay(
         "tag_by_filter": args.tag_by_filter,
         "tag_profile": args.tag_profile,
         "enrich_depth": args.enrich_depth,
-        "include_contacts": bool(args.include_contacts),
         "no_aux_channels": bool(args.no_aux_channels),
         "max_calls_pin": max_calls_pin,
         "note": "阶段 5 回传语义文件时必须沿用完全一致的筛选/补全参数及锁定后的 --max-calls，确保 100% 命中本地 SQLite 缓存且 source_sha256 不漂移。",
@@ -268,7 +265,7 @@ def build_uniform_report(analysis: dict[str, Any]) -> dict[str, Any]:
                 f"待扩采余量 {rem_disp} 家。"
             ),
             "products": [f"{p['name']} ({p['product_id']})" for p in products_info],
-            "limit": "企业工商信息与历史公开记录仅反映客观经营特征，不代表已确认采购意向或成交概率预测；公开新闻动态与工商结构化数据严格分列并附来源链接与观测日期；联系方式仅在明确授权后查询。",
+            "limit": "企业工商信息与历史公开记录仅反映客观经营特征，不代表已确认采购意向或成交概率预测；公开新闻动态与工商结构化数据严格分列并附来源链接与观测日期。",
         },
         "core_analysis": {
             "synthetic_demo": analysis["synthetic_demo"],
@@ -421,7 +418,7 @@ def main() -> None:
     parser.add_argument(
         "--async-export",
         action="store_true",
-        help="强制启用异步导出任务流（690460c0 创建任务 → 6909ea11 高筛条件组获取名单轮询进度并下载清单）；启用 --export-all 且命中 > 1,000 家时自动启用，≤ 1,000 家时可加此参数强制启用",
+        help="可选高级覆盖参数：默认由 Skill 根据高筛圈定规模自动分流（≤500 同步翻页 / 501–1,000 分片 / >1,000 自动走 690460c0→6909ea11 异步导出）；仅在 501–1,000 区间需强制改为异步导出时传入",
     )
     parser.add_argument(
         "--tag-by-filter",
@@ -436,7 +433,6 @@ def main() -> None:
         help="高筛集合打标档位：standard(全套内置+自定义，默认) / compact(核心精简组) / custom_only(仅自定义标签与零调用继承)",
     )
     parser.add_argument("--enrich-depth", choices=["none", "base_only", "light", "standard", "deep"], default="standard", help="单企补全深度")
-    parser.add_argument("--include-contacts", action="store_true", help="显式授权查询公开联系方式（默认关闭）")
     parser.add_argument("--no-aux-channels", action="store_true", help="仅用高筛组合，跳过产业链/反查辅助通道")
     parser.add_argument("--max-calls", type=int, default=400, help="本批 SQLite 账本最大上游调用次数硬上限")
     parser.add_argument("--config", default=None, help="可选 MCP 配置文件路径")
@@ -546,7 +542,6 @@ def main() -> None:
                         async_export=args.async_export,
                         tag_by_filter=args.tag_by_filter,
                         enrich_depth=args.enrich_depth,
-                        include_contacts=args.include_contacts,
                         enable_aux_channels=not args.no_aux_channels,
                         ai_judgments_raw=ai_judgments_raw,
                         web_intel_raw=web_intel_raw,

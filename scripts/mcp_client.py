@@ -568,7 +568,7 @@ async def _cli_ping(config_path: str | None, show_tools: bool) -> int:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="prospect-mining-skill MCP 客户端诊断工具")
-    parser.add_argument("action", choices=["ping", "tools"], help="ping 校验连通性与 30 个工具契约；tools 额外输出工具清单")
+    parser.add_argument("action", choices=["ping", "tools"], help="ping 校验连通性与 29 个工具契约；tools 额外输出工具清单")
     parser.add_argument("--config", default=None, help="可选配置文件路径")
     args = parser.parse_args()
     try:

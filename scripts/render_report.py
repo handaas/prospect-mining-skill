@@ -618,7 +618,6 @@ def _build_target_payload(
         "web_intel_date": rec.get("web_intel_date") or "-",
         "homepage": _safe_http_url(rec.get("homepage")) or "-",
         "office_address": rec.get("office_address") or "-",
-        "contacts_display": rec.get("contacts_display") or "-",
     }
 
 

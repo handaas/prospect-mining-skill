@@ -166,14 +166,14 @@ def write_prospect_workbook(analysis: dict[str, Any], output_path: Path) -> Path
         "主营业务一句话画像", "近期活跃/扩产信号", "首通破冰核实问题", "核实注意点/潜在障碍",
         "联网公开动态核验", "联网信息来源 URL", "省份", "城市",
         "国标行业", "企业规模", "注册资本（原值）", "成立日期", "资质荣誉",
-        "统一社会信用代码", "命中高筛条件组", "企业官网", "实际办公地址", "公开联系方式（授权后）",
+        "统一社会信用代码", "命中高筛条件组", "企业官网", "实际办公地址",
         "跟进状态（下拉）", "销售负责人", "跟进与核实备注",
     ]
     core_widths = {
         1: 10, 2: 28, 3: 14, 4: 20, 5: 42, 6: 38, 7: 24, 8: 15, 9: 13, 10: 13,
         11: 36, 12: 32, 13: 38, 14: 30, 15: 34, 16: 30, 17: 11, 18: 11,
         19: 20, 20: 12, 21: 20, 22: 13, 23: 24, 24: 22, 25: 26, 26: 24,
-        27: 28, 28: 20, 29: 15, 30: 13, 31: 24,
+        27: 28, 28: 15, 29: 13, 30: 24,
     }
     for col, text in enumerate(core_headers, 1):
         ws_core.cell(1, col, text)
@@ -223,7 +223,6 @@ def write_prospect_workbook(analysis: dict[str, Any], output_path: Path) -> Path
             "、".join(groups_disp) or "-",
             c["homepage"],
             c["office_address"],
-            c["contacts_display"],
             "待核实",
             "",
             "",
@@ -240,7 +239,7 @@ def write_prospect_workbook(analysis: dict[str, Any], output_path: Path) -> Path
             len(core_headers),
             wrap_cols={2, 5, 6, 7, 11, 12, 13, 14, 15, 16, 23, 25, 27},
             col_widths=core_widths,
-            center_cols={1, 3, 9, 10, 17, 18, 22, 29},
+            center_cols={1, 3, 9, 10, 17, 18, 22, 28},
         )
         for r in range(2, last_core_row + 1):
             ws_core.cell(r, 2).font = _BOLD_FONT
@@ -256,10 +255,10 @@ def write_prospect_workbook(analysis: dict[str, Any], output_path: Path) -> Path
                 prio_cell.font = _BOLD_FONT
                 tier_cell.fill = _TIER_B_FILL
                 tier_cell.font = _BOLD_FONT
-        # Excel dropdown validation for follow-up status (col 29 = AC)
+        # Excel dropdown validation for follow-up status (col 28 = AB)
         dv = DataValidation(type="list", formula1='"待核实,已联系,意向跟进,暂不匹配,已转客户"', allow_blank=True)
         ws_core.add_data_validation(dv)
-        dv.add(f"AC2:AC{last_core_row}")
+        dv.add(f"AB2:AB{last_core_row}")
     else:
         ws_core.cell(2, 1, "-")
         ws_core.cell(2, 2, "本批筛选条件下暂无满足门槛的核心潜客，请切换至『挖掘总览与漏斗』或『筛选条件与采集口径』放宽条件。")
@@ -361,7 +360,7 @@ def write_prospect_workbook(analysis: dict[str, Any], output_path: Path) -> Path
     # Compact Top Core Prospects preview right on the summary sheet too
     top_preview = core_list[:15]
     top_start = 11 + len(funnel_rows) + 2
-    ws_sum.cell(top_start, 1, f"二、核心潜客清单速览（展示前 {len(top_preview)} / 共 {len(core_list)} 家，完整 31 列全量清单见第 1 个工作表『核心潜客工作表』）").font = _SECTION_FONT
+    ws_sum.cell(top_start, 1, f"二、核心潜客清单速览（展示前 {len(top_preview)} / 共 {len(core_list)} 家，完整 30 列全量清单见第 1 个工作表『核心潜客工作表』）").font = _SECTION_FONT
     ws_sum.merge_cells(start_row=top_start, start_column=1, end_row=top_start, end_column=5)
     ws_sum.row_dimensions[top_start].height = 24
 
@@ -622,7 +621,7 @@ def write_prospect_workbook(analysis: dict[str, Any], output_path: Path) -> Path
         cal_rows.append(("大批量异步导出任务", "；".join(async_parts)))
     cal_rows.append((
         "数据边界与合规声明",
-        "1. 旷湖企业数据反映客观工商信息与公开历史记录，不构成已确认采购意向或成交概率预测；2. 联网公开动态信息与旷湖结构化数据分列展示并附 URL 与观测日期；3. 联系方式仅在显式授权时查询，触达前须遵守合规要求。",
+        "1. 旷湖企业数据反映客观工商信息与公开历史记录，不构成已确认采购意向或成交概率预测；2. 联网公开动态信息与旷湖结构化数据分列展示并附 URL 与观测日期。",
     ))
     for idx, (k, v) in enumerate(cal_rows, start=2):
         ws6.cell(idx, 1, k)

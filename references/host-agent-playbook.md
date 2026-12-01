@@ -93,7 +93,7 @@
 3. **明确确认项 2 — 是否全量导出与预算方案**（附 `confirmation_card.delivery_options` 估算调用次数）：
    - **方案 A（推荐 · 高筛集合打标 + Top 50 深度补全）**：`--composite-mode anchor_weighted --export-all --tag-by-filter auto --enrich-top 50 --enrich-depth standard --no-aux-channels`（主池 100% 全部进入作战地图与全量 Excel；`> 1,000` 家自动走 `690460c0`→`6909ea11` 异步导出；先用高筛条件组集合廉价完成全池资质/属性/规模/注资打标，再对 Top 50 交叉高优做 4 项深度补全与 AI/联网研判）
    - **方案 B（超大名单极致省钱 · 纯高筛集合打标 0 单企明细调用）**：`--composite-mode anchor_weighted --export-all --tag-by-filter always --enrich-top 0 --enrich-depth none --no-aux-channels`（**0 次单企明细调用**，依靠高筛条件组集合全池贴齐资质、属性、规模与注资分档，同样支持大屏 7 维筛选与 Excel 分类交付）
-   - **方案 C（全量照面精准落点 / 可加 `--async-export`）**：`--composite-mode anchor_weighted --export-all --tag-by-filter auto --enrich-depth base_only --enrich-top -1 --no-aux-channels`（适合中小体量；`≤ 1,000` 家如需异步可加 `--async-export`）
+   - **方案 C（全量照面精准落点）**：`--composite-mode anchor_weighted --export-all --tag-by-filter auto --enrich-depth base_only --enrich-top -1 --no-aux-channels`（适合中小体量；高筛圈定规模由 Skill 自动判定同步/分片/异步导出，无需手动加 `--async-export`）
    - **方案 D（小规模抽样试跑）**：`--max-leads 100 --enrich-depth standard`
 
 ---
@@ -182,7 +182,7 @@
 向用户交付最终结果前，必须确认以下 5 项全部通过：
 
 1. **配置与单元自检**：`python scripts/validate_config.py --allow-placeholders` 返回 `"ok": true`（Node.js、离线 ECharts、周边底图均就绪）。
-2. **Excel 结构合规**：使用 `officecli validate output/<批次>/潜在客户挖掘清单_<批次>.xlsx`（或 `openpyxl` 打开）校验 6 个工作表完整性、首屏 31 列结构与数据验证下拉列表无报错。
+2. **Excel 结构合规**：使用 `officecli validate output/<批次>/潜在客户挖掘清单_<批次>.xlsx`（或 `openpyxl` 打开）校验 6 个工作表完整性、首屏 30 列结构与数据验证下拉列表无报错。
 3. **全局中文口径零泄露**：扫描 6 个 Excel Sheet、HTML、Markdown 均无 `G1_core_scene`～`G_neg_peer_diff`、`T_*`、`anchor_weighted`、`weighted_overlap`、`filter_tagged`、`recall_only`、`Web Search`、`UTC`、`total_dispatched`、`max_calls`、`DSL：`、`无规模资本门槛`、`dry_run_synthetic_sample` 等内部字样。
 4. **HTML 离线双模与视觉完备性**：
    - 含 5 张离线静态 `<svg>` 图表、零外部 CDN 引用；
