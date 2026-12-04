@@ -176,7 +176,7 @@ python scripts/render_report.py output/vision_q4/report.json
 
 - **账本与环境强绑定**：`.state/prospect-queries.sqlite3` 记录 `backend_identity` 与 `catalog_digest`；若切换连接端点/令牌或修改参数，系统会拒绝跨账本混查以防重复计费，原有已导出文件仍可离线打开。
 - **零新增调用复放**：阶段 5 提交大模型语义 JSON 时，必须直接执行 `ai_review_pack.json` 记录的 `stage5_replay.command`（保留阶段 3 的 `--composite-mode`、`--no-aux-channels`、`--export-all` 等参数并将 `--max-calls` 锁定为当前已调用总数）。
-- **`billing_unknown` 保护**：上游超时、中断或异常响应会被锁定为 `billing_unknown` 并立即中止继续调用，客户端严禁更换批次或删除账本绕过锁。
+- **`billing_unknown` 保护**：单次查询如遇上游超时或连接中断，会记录并隔离为 `billing_unknown`，在同账本内锁定不再重发，同时不阻断其余已确认结果的保留与后续处理；严禁更换批次或删除账本绕过锁定。
 - **离线页面重渲染**：调整展示或需要重新输出 HTML / Markdown 时，运行 `python scripts/render_report.py output/<批次>/report.json` 即可，不消耗上游额度。
 
 ## 源码仓库自测（不访问旷湖）
@@ -187,7 +187,7 @@ python scripts/render_report.py output/vision_q4/report.json
 python -m unittest discover -s tests -v
 ```
 
-`tests/test_prospect_mining.py` 共包含 17 项离线回归测试，覆盖：29 个 MCP 路由与 236 个允许字段 1:1 对齐、省市归一化与 3 档高筛/多高筛编译、**高筛条件组集合打标编译与零单企明细降本执行**、存量画像导入排重、SQLite 账本幂等与 `billing_unknown` 锁定、超 500 条分片及超 1,000 条自动异步导出与缓存复放、AI 证据边界门禁与 `b2b_copy_violation` B2B 文案门禁、6-Sheet 工作簿无内部编码泄露验证、`stage5_replay` 自动生成、静态 `<svg>` 预渲染与 HUD 周边底图缺省降级。
+`tests/test_prospect_mining.py` 共包含 18 项离线回归测试，覆盖：29 个 MCP 路由与 236 个允许字段 1:1 对齐、省市归一化与 3 档高筛/多高筛编译、**高筛条件组集合打标编译与零单企明细降本执行**、存量画像导入排重、SQLite 账本幂等与 `billing_unknown` 单条隔离锁定、超 500 条分片及超 1,000 条自动异步导出与缓存复放、AI 证据边界门禁与 `b2b_copy_violation` B2B 文案门禁、6-Sheet 工作簿无内部编码泄露验证、`stage5_replay` 自动生成、静态 `<svg>` 预渲染与 HUD 周边底图缺省降级。
 
 ## 故障排查
 
