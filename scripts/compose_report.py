@@ -265,7 +265,14 @@ def build_uniform_report(analysis: dict[str, Any]) -> dict[str, Any]:
                 f"待扩采余量 {rem_disp} 家。"
             ),
             "products": [f"{p['name']} ({p['product_id']})" for p in products_info],
-            "limit": "企业工商信息与历史公开记录仅反映客观经营特征，不代表已确认采购意向或成交概率预测；公开新闻动态与工商结构化数据严格分列并附来源链接与观测日期。",
+            "limit": (
+                "企业工商信息与历史公开记录仅反映客观经营特征，不代表已确认采购意向或成交概率预测；公开新闻动态与工商结构化数据严格分列并附来源链接与观测日期。"
+                + (
+                    f" 本批存在 {int(analysis['billing_unknown_isolated'])} 笔计费状态未知的上游查询（已在账本中隔离锁定、未自动重发），其余已完成企业证据已完整交付。"
+                    if int(analysis.get("billing_unknown_isolated") or 0) > 0
+                    else ""
+                )
+            ),
         },
         "core_analysis": {
             "synthetic_demo": analysis["synthetic_demo"],
@@ -295,6 +302,7 @@ def build_uniform_report(analysis: dict[str, Any]) -> dict[str, Any]:
             "excluded_records": analysis["excluded_records"],
             "evidence_details_count": len(analysis["evidence_details"]),
             "ledger_stats": analysis["ledger_stats"],
+            **({"billing_unknown_events": analysis["billing_unknown_events"]} if analysis.get("billing_unknown_events") else {}),
         },
         "representative_records": representative,
         "insights": insights,

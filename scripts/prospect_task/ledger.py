@@ -5,11 +5,44 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Mapping
 
 from common import ROUTES, TOOL_TO_PRODUCT, SkillError, canonical_json, digest
+
+_DEFINITIVE_NON_BILLING_UNKNOWN_CODES = frozenset({
+    "invalid_argument",
+    "invalid_arguments",
+    "unknown_tool",
+    "live_disabled",
+    "configuration_error",
+    "upstream_unavailable",
+    "upstream_denied",
+    "upstream_rejected",
+    "upstream_schema_error",
+    "invalid_response",
+    "unauthorized",
+    "forbidden",
+    "misdirected",
+    "contract_mismatch",
+})
+
+
+def _clean_msg(msg: Any, fallback: str = "查询未能完成。") -> str:
+    text = " ".join(str(msg or "").replace("\x00", " ").split())
+    return (text or fallback)[:500]
+
+
+def _make_diagnostic(*, error_code: str, error_type: str, duration_ms: int, billing_confirmed: bool) -> str:
+    payload = {
+        "error_code": str(error_code)[:64],
+        "error_type": str(error_type)[:64],
+        "duration_ms": max(0, int(duration_ms)),
+        "billing_confirmed": bool(billing_confirmed),
+    }
+    return canonical_json(payload)[:450]
 
 
 class LedgerMismatchError(SkillError):
@@ -66,12 +99,16 @@ class QueryLedger:
                 status TEXT NOT NULL,
                 error_code TEXT,
                 error_message TEXT,
+                diagnostic_json TEXT,
                 response_json TEXT,
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             );
             """
         )
+        cols = {row[1] for row in self._conn.execute("PRAGMA table_info(queries)").fetchall()}
+        if "diagnostic_json" not in cols:
+            self._conn.execute("ALTER TABLE queries ADD COLUMN diagnostic_json TEXT")
         self._conn.commit()
 
     def _bind_metadata(self) -> None:
@@ -203,35 +240,72 @@ class QueryLedger:
         )
         self._conn.commit()
 
+        started = time.monotonic()
         try:
             data = await caller(tool_name, clean_params)
         except SkillError as exc:
-            err_status = "billing_unknown" if exc.code == "billing_unknown" else "error"
+            elapsed_ms = int((time.monotonic() - started) * 1000)
+            is_unknown = exc.code == "billing_unknown"
+            err_status = "billing_unknown" if is_unknown else "error"
+            diag = _make_diagnostic(
+                error_code=exc.code or err_status,
+                error_type=type(exc).__name__,
+                duration_ms=elapsed_ms,
+                billing_confirmed=not is_unknown and (exc.code in _DEFINITIVE_NON_BILLING_UNKNOWN_CODES),
+            )
             self._conn.execute(
                 """
                 UPDATE queries
-                SET status = ?, error_code = ?, error_message = ?, updated_at = ?
+                SET status = ?, error_code = ?, error_message = ?, diagnostic_json = ?, updated_at = ?
                 WHERE dispatch_key = ?
                 """,
-                (err_status, exc.code, str(exc), _utc_now(), key),
+                (err_status, exc.code, _clean_msg(exc), diag, _utc_now(), key),
             )
             self._conn.commit()
             if err_status == "billing_unknown":
-                raise BillingUnknownLockError(str(exc)) from None
+                raise BillingUnknownLockError(_clean_msg(exc)) from None
             raise
-        except Exception:
+        except Exception as exc:
+            elapsed_ms = int((time.monotonic() - started) * 1000)
+            diag = _make_diagnostic(
+                error_code="billing_unknown",
+                error_type=type(exc).__name__,
+                duration_ms=elapsed_ms,
+                billing_confirmed=False,
+            )
             self._conn.execute(
                 """
                 UPDATE queries
                 SET status = 'billing_unknown', error_code = 'billing_unknown',
                     error_message = '调用过程中发生未知中断；是否计费待核，不得自动重发。',
-                    updated_at = ?
+                    diagnostic_json = ?, updated_at = ?
                 WHERE dispatch_key = ?
                 """,
-                (_utc_now(), key),
+                (diag, _utc_now(), key),
             )
             self._conn.commit()
             raise BillingUnknownLockError("调用过程中发生未知中断；是否计费待核，不得自动重发。") from None
+
+        if not isinstance(data, dict):
+            elapsed_ms = int((time.monotonic() - started) * 1000)
+            diag = _make_diagnostic(
+                error_code="invalid_response",
+                error_type=type(data).__name__,
+                duration_ms=elapsed_ms,
+                billing_confirmed=True,
+            )
+            self._conn.execute(
+                """
+                UPDATE queries
+                SET status = 'error', error_code = 'invalid_response',
+                    error_message = '上游已返回响应但数据结构非对象（非计费未知）。',
+                    diagnostic_json = ?, updated_at = ?
+                WHERE dispatch_key = ?
+                """,
+                (diag, _utc_now(), key),
+            )
+            self._conn.commit()
+            raise SkillError("上游已返回响应但数据结构非对象（非计费未知）。", code="invalid_response")
 
         status = "succeeded" if data else "empty"
         self._conn.execute(

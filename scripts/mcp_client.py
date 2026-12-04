@@ -444,17 +444,24 @@ class ProspectMCPClient:
 
         structured = getattr(result, "structuredContent", None)
         if isinstance(structured, Mapping) and isinstance(structured.get("data"), Mapping):
-            return dict(structured["data"])
+            data = dict(structured["data"])
+            try:
+                json.dumps(data, ensure_ascii=False, allow_nan=False)
+            except (TypeError, ValueError):
+                raise MCPError("invalid_response", "MCP 已返回响应但包含非 JSON 数值（非计费未知），未按空结果处理。") from None
+            return data
 
         for block in getattr(result, "content", None) or ():
             if getattr(block, "type", None) == "text":
                 try:
                     parsed = json.loads(getattr(block, "text", "") or "")
                     if isinstance(parsed, Mapping) and isinstance(parsed.get("data"), Mapping):
-                        return dict(parsed["data"])
+                        data = dict(parsed["data"])
+                        json.dumps(data, ensure_ascii=False, allow_nan=False)
+                        return data
                 except Exception:
                     break
-        raise MCPError("billing_unknown", "MCP 成功响应缺少可解析的 data 字段；是否计费待核，不得自动重发。")
+        raise MCPError("invalid_response", "MCP 已返回响应但缺少可解析的 data 对象（非计费未知），未按空结果处理。")
 
 
 def _translate_connect_exc(*excs: BaseException | None) -> MCPError:

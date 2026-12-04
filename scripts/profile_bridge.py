@@ -13,6 +13,47 @@ from typing import Any
 from common import SkillError
 
 
+_SUSPECT_DELETE_MARKERS = (
+    "(删除)", "（删除）", "[删除]", "【删除】", "已删除", "待删除", "待删",
+    "作废", "(作废)", "（作废）", "(无效)", "（无效）", "(停用)", "（停用）",
+)
+_SUSPECT_ENTITY_SUFFIXES = (
+    "公司", "厂", "中心", "集团", "医院", "银行", "学校", "大学", "学院",
+    "研究院", "研究所", "事务所", "合作社", "协会", "商会", "局", "院", "所", "馆", "店", "社", "行",
+)
+_SUSPECT_TEST_RE = re.compile(
+    r"(?:^|[\s_\-()（）\[\]【】0-9])(test|demo|sample|dummy|placeholder|asdf|qwer|xxxx|zhz)(?:$|[\s_\-()（）\[\]【】0-9])",
+    re.IGNORECASE,
+)
+
+
+def classify_suspect_enterprise_name(name: str | None, *, credit_code: str = "") -> str | None:
+    """Flag likely test/deleted/invalid short names for user awareness without silent deletion."""
+    cleaned = str(name or "").strip()
+    if not cleaned:
+        return None
+    if any(m in cleaned for m in _SUSPECT_DELETE_MARKERS):
+        return "含删除/作废标记"
+    if "测试" in cleaned or _SUSPECT_TEST_RE.search(cleaned):
+        return "命中测试/占位关键词"
+    if not normalize_credit_code(credit_code):
+        if len(cleaned) <= 4 and not any(cleaned.endswith(s) or s in cleaned for s in _SUSPECT_ENTITY_SUFFIXES):
+            return "名称过短（≤4字符且无企业实体后缀）"
+    return None
+
+
+def detect_suspect_exclusions(exclusions: list[dict[str, str]]) -> list[dict[str, str]]:
+    """Return suspect entries found in user-supplied exclusion/seed lists without deleting them."""
+    flagged: list[dict[str, str]] = []
+    for row in exclusions:
+        reason = classify_suspect_enterprise_name(
+            row.get("name"), credit_code=str(row.get("socialCreditCode") or "")
+        )
+        if reason:
+            flagged.append({"name": str(row.get("name") or ""), "reason": reason})
+    return flagged
+
+
 def normalize_company_name(name: str) -> str:
     """Normalize Chinese enterprise name for reliable deduplication and exclusion matching."""
     text = (name or "").strip()
@@ -363,6 +404,7 @@ def build_targeting_brief(
         "tag_profile": (str(tag_profile or "standard").strip() or "standard"),
         "custom_tag_groups": list(custom_tag_groups or []),
         "exclusions": dedup_exclusions,
+        "suspect_exclusions": detect_suspect_exclusions(dedup_exclusions),
     }
 
 

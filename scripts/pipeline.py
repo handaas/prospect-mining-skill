@@ -1171,8 +1171,10 @@ async def _sharded_sync_pull(
                 client.call,
             )
             products_called.add("690dcb1b9c9dc8d0ff3c40eb")
-        except (BillingUnknownLockError, LedgerMismatchError):
+        except LedgerMismatchError:
             raise
+        except BillingUnknownLockError:
+            return
         except BudgetExceededError:
             budget_capped = True
             return
@@ -1232,13 +1234,15 @@ async def _sharded_sync_pull(
                         client.call,
                     )
                     products_called.add("690dcb1b9c9dc8d0ff3c40eb")
-                except (BillingUnknownLockError, LedgerMismatchError):
+                except LedgerMismatchError:
                     raise
+                except BillingUnknownLockError:
+                    break
                 except BudgetExceededError:
                     budget_capped = True
                     break
                 except SkillError as exc:
-                    if exc.code == "upstream_rejected":
+                    if exc.code in ("upstream_rejected", "upstream_schema_error", "invalid_response"):
                         break
                     raise
                 rns = pn.get("resultList") if isinstance(pn.get("resultList"), list) else []
@@ -1387,8 +1391,10 @@ async def _pull_tag_group_rows(
             client.call,
         )
         products_called.add("690dcb1b9c9dc8d0ff3c40eb")
-    except (BillingUnknownLockError, LedgerMismatchError):
+    except LedgerMismatchError:
         raise
+    except BillingUnknownLockError:
+        return {"rows": [], "total": None, "mode": "billing_unknown_isolated", "async_meta": None, "budget_capped": False}
     except BudgetExceededError:
         return {"rows": [], "total": None, "mode": "budget_capped", "async_meta": None, "budget_capped": True}
 
@@ -1457,8 +1463,18 @@ async def _pull_tag_group_rows(
                     "async_meta": async_meta,
                     "budget_capped": False,
                 }
-        except (BillingUnknownLockError, LedgerMismatchError):
+        except LedgerMismatchError:
             raise
+        except BillingUnknownLockError:
+            async_meta = {
+                "group_id": tgrp["tag_id"],
+                "label": tgrp["label"],
+                "task_id": "",
+                "status": "billing_unknown_isolated",
+                "url": "",
+                "parsed_count": 0,
+                "cache_file": "",
+            }
         except BudgetExceededError:
             return {"rows": [], "total": t_total, "mode": "budget_capped", "async_meta": async_meta, "budget_capped": True}
         except SkillError as exc:
@@ -1495,8 +1511,10 @@ async def _pull_tag_group_rows(
                     "async_meta": async_meta,
                     "budget_capped": True,
                 }
-        except (BillingUnknownLockError, LedgerMismatchError):
+        except LedgerMismatchError:
             raise
+        except BillingUnknownLockError:
+            return {"rows": first_rows, "total": t_total, "mode": "billing_unknown_isolated", "async_meta": async_meta, "budget_capped": False}
         except BudgetExceededError:
             return {"rows": first_rows, "total": t_total, "mode": "budget_capped", "async_meta": async_meta, "budget_capped": True}
         except Exception:
@@ -1518,13 +1536,15 @@ async def _pull_tag_group_rows(
                 client.call,
             )
             products_called.add("690dcb1b9c9dc8d0ff3c40eb")
-        except (BillingUnknownLockError, LedgerMismatchError):
+        except LedgerMismatchError:
             raise
+        except BillingUnknownLockError:
+            break
         except BudgetExceededError:
             capped = True
             break
         except SkillError as exc:
-            if exc.code == "upstream_rejected":
+            if exc.code in ("upstream_rejected", "upstream_schema_error", "invalid_response"):
                 break
             raise
         rows = data.get("resultList") if isinstance(data.get("resultList"), list) else []
@@ -1775,6 +1795,7 @@ async def run_live_pipeline(
     negative_diff_keys: set[str] = set()
     group_stats: list[dict[str, Any]] = []
     async_export_tasks: list[dict[str, Any]] = []
+    billing_unknown_events: list[dict[str, str]] = []
     pool_total: int | None = None
     budget_capped = False
     today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
@@ -1833,8 +1854,11 @@ async def run_live_pipeline(
                 client.call,
             )
             products_called.add("690dcb1b9c9dc8d0ff3c40eb")
-        except (BillingUnknownLockError, LedgerMismatchError):
+        except LedgerMismatchError:
             raise
+        except BillingUnknownLockError:
+            billing_unknown_events.append({"stage": "filter_group", "target": grp["group_id"], "tool": "prospect_query_advanced_filter_preview"})
+            continue
         except BudgetExceededError:
             budget_capped = True
             break
@@ -1897,8 +1921,10 @@ async def run_live_pipeline(
                         _record_group_rows(grp, async_res["records"])
                         grp_fetched = len(async_res["records"])
                         used_full_g1 = True
-                except (BillingUnknownLockError, LedgerMismatchError):
+                except LedgerMismatchError:
                     raise
+                except BillingUnknownLockError:
+                    billing_unknown_events.append({"stage": "async_export", "target": grp["group_id"], "tool": "prospect_query_advanced_filter_create_task"})
                 except BudgetExceededError:
                     budget_capped = True
                 except SkillError as exc:
@@ -1925,8 +1951,10 @@ async def run_live_pipeline(
                         _record_group_rows(grp, sharded_rows)
                         grp_fetched = len(sharded_rows)
                         used_full_g1 = True
-                except (BillingUnknownLockError, LedgerMismatchError):
+                except LedgerMismatchError:
                     raise
+                except BillingUnknownLockError:
+                    billing_unknown_events.append({"stage": "sharded_sync", "target": grp["group_id"], "tool": "prospect_query_advanced_filter_preview"})
                 except BudgetExceededError:
                     budget_capped = True
                 except Exception:
@@ -1946,13 +1974,16 @@ async def run_live_pipeline(
                             client.call,
                         )
                         products_called.add("690dcb1b9c9dc8d0ff3c40eb")
-                    except (BillingUnknownLockError, LedgerMismatchError):
+                    except LedgerMismatchError:
                         raise
+                    except BillingUnknownLockError:
+                        billing_unknown_events.append({"stage": "filter_page", "target": f"{grp['group_id']}:p{page}", "tool": "prospect_query_advanced_filter_preview"})
+                        break
                     except BudgetExceededError:
                         budget_capped = True
                         break
                     except SkillError as exc:
-                        if exc.code == "upstream_rejected":
+                        if exc.code in ("upstream_rejected", "upstream_schema_error", "invalid_response"):
                             break
                         raise
                     rows = data.get("resultList") if isinstance(data.get("resultList"), list) else []
@@ -1979,8 +2010,11 @@ async def run_live_pipeline(
             try:
                 data, _ = await ledger.execute(tool, aux["params"], client.call)
                 products_called.add(ROUTES_BY_TOOL(tool))
-            except (BillingUnknownLockError, LedgerMismatchError):
+            except LedgerMismatchError:
                 raise
+            except BillingUnknownLockError:
+                billing_unknown_events.append({"stage": "aux_recall", "target": tool, "tool": tool})
+                continue
             except BudgetExceededError:
                 budget_capped = True
                 break
@@ -2140,8 +2174,12 @@ async def run_live_pipeline(
                 item["reg_capital_num"] = cap_num
                 item["business_scope"] = base.get("business") or ""
                 item["available_evidence_fields"].update({"name", "oper_status", "industry", "business_scope"})
-        except (BillingUnknownLockError, LedgerMismatchError):
+        except LedgerMismatchError:
             raise
+        except BillingUnknownLockError:
+            billing_unknown_events.append({"stage": "enrich_base", "target": str(item.get("name") or "")[:40], "tool": "prospect_query_enterprise_base"})
+            item["enrichment_level"] = "partial_billing_unknown"
+            continue
         except BudgetExceededError:
             budget_capped = True
             item["enrichment_level"] = "recall_only"
@@ -2193,8 +2231,10 @@ async def run_live_pipeline(
                 if tags.get("enterpriseScaleAlgValue"):
                     item["scale"] = str(tags["enterpriseScaleAlgValue"])
                 item["available_evidence_fields"].update({"business_tags", "qualifications"})
-        except (BillingUnknownLockError, LedgerMismatchError):
+        except LedgerMismatchError:
             raise
+        except BillingUnknownLockError:
+            billing_unknown_events.append({"stage": "enrich_tags", "target": str(item.get("name") or "")[:40], "tool": "prospect_query_enterprise_tags"})
         except BudgetExceededError:
             budget_capped = True
             continue
@@ -2211,8 +2251,10 @@ async def run_live_pipeline(
                     if met.get("isAboveScaleIndustry"):
                         item.setdefault("qualifications", []).append("规上工业")
                     item["available_evidence_fields"].add("scale")
-            except (BillingUnknownLockError, LedgerMismatchError):
+            except LedgerMismatchError:
                 raise
+            except BillingUnknownLockError:
+                billing_unknown_events.append({"stage": "enrich_metrics", "target": str(item.get("name") or "")[:40], "tool": "prospect_query_enterprise_metrics"})
             except BudgetExceededError:
                 budget_capped = True
                 continue
@@ -2230,8 +2272,10 @@ async def run_live_pipeline(
                         item["is_anomaly"] = True
                     elif alist:
                         item.setdefault("evidence_snippets", []).append(f"历史经营异常 {len(alist)} 条均已移出")
-            except (BillingUnknownLockError, LedgerMismatchError):
+            except LedgerMismatchError:
                 raise
+            except BillingUnknownLockError:
+                billing_unknown_events.append({"stage": "enrich_anomalies", "target": str(item.get("name") or "")[:40], "tool": "prospect_query_enterprise_operating_anomalies"})
             except BudgetExceededError:
                 budget_capped = True
                 continue
@@ -2249,8 +2293,11 @@ async def run_live_pipeline(
                 try:
                     extra = (await ledger.execute(tool_name, base_args, client.call))[0]
                     products_called.add(pid)
-                except (BillingUnknownLockError, LedgerMismatchError):
+                except LedgerMismatchError:
                     raise
+                except BillingUnknownLockError:
+                    billing_unknown_events.append({"stage": "enrich_deep", "target": str(item.get("name") or "")[:40], "tool": tool_name})
+                    continue
                 except BudgetExceededError:
                     budget_capped = True
                     break
@@ -2446,6 +2493,8 @@ async def run_live_pipeline(
         tag_group_stats=tag_group_stats,
     )
     result["budget_capped"] = budget_capped
+    result["billing_unknown_events"] = billing_unknown_events
+    result["billing_unknown_isolated"] = len(billing_unknown_events)
     return result
 
 
