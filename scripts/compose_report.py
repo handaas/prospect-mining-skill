@@ -452,6 +452,8 @@ def main() -> None:
     parser.add_argument("--executive-brief", default=None, help="宿主大模型总括 executive-brief.json 路径")
     parser.add_argument("--output", type=Path, default=None, help="报告 JSON 输出路径")
     parser.add_argument("--report-output", type=Path, default=None, help="HTML 报告输出路径（同步产出同前缀 .md）")
+    parser.add_argument("--pdf", action="store_true", help="同步导出出版级 A4 PDF（写入同目录 report.pdf）")
+    parser.add_argument("--pdf-output", type=Path, default=None, help="显式指定 A4 PDF 输出路径")
     parser.add_argument("--xlsx-output", type=Path, default=None, help="6-Sheet Excel 工作簿输出路径")
     parser.add_argument("--markdown-only", action="store_true", help="仅产出 JSON、Markdown 与 Excel，跳过 HTML 静态图渲染")
     args = parser.parse_args()
@@ -609,8 +611,15 @@ def main() -> None:
 
     if not args.markdown_only:
         html_path.parent.mkdir(parents=True, exist_ok=True)
-        html_path.write_text(render_html(report), encoding="utf-8")
+        html_doc = render_html(report)
+        html_path.write_text(html_doc, encoding="utf-8")
         outputs["html"] = str(html_path)
+        if args.pdf or args.pdf_output:
+            from render_report import html_to_pdf
+
+            pdf_target = args.pdf_output.expanduser().resolve() if args.pdf_output else html_path.with_suffix(".pdf")
+            html_to_pdf(html_doc, pdf_target)
+            outputs["pdf"] = str(pdf_target)
 
     xlsx_path = (
         args.xlsx_output.expanduser().resolve()

@@ -1068,7 +1068,11 @@ def _parse_rows_from_bytes(raw: bytes, filename_hint: str = "") -> list[dict[str
                     else:
                         rows.append({"_id": c1 if len(c1) == 16 else "", "name": c0, "socialCode": cols[2] if len(cols) > 2 else ""})
                 elif cols and cols[0]:
-                    rows.append({"_id": "", "name": cols[0], "socialCode": ""})
+                    c0 = cols[0]
+                    if re.fullmatch(r"[0-9a-fA-F]{16}", c0):
+                        rows.append({"_id": c0, "name": "", "socialCode": ""})
+                    else:
+                        rows.append({"_id": "", "name": c0, "socialCode": ""})
     except Exception:
         return []
     return rows
@@ -1397,6 +1401,10 @@ async def _pull_tag_group_rows(
         return {"rows": [], "total": None, "mode": "billing_unknown_isolated", "async_meta": None, "budget_capped": False}
     except BudgetExceededError:
         return {"rows": [], "total": None, "mode": "budget_capped", "async_meta": None, "budget_capped": True}
+    except SkillError as exc:
+        if exc.code in ("upstream_rejected", "upstream_schema_error", "invalid_response"):
+            return {"rows": [], "total": None, "mode": f"skipped_{exc.code}", "async_meta": None, "budget_capped": False}
+        raise
 
     t_total = int(first_data["total"]) if str(first_data.get("total", "")).isdigit() else None
     first_rows = first_data.get("resultList") if isinstance(first_data.get("resultList"), list) else []
@@ -1887,6 +1895,7 @@ async def run_live_pipeline(
                 target_for_grp = min(grp_total or max(50, int(max_leads)), sync_recall_cap, max(50, int(max_leads)))
 
         used_full_g1 = False
+        async_id_only_rows: list[dict[str, Any]] = []
         if (
             grp["group_id"] == "G1_core_scene"
             and not budget_capped
@@ -1918,9 +1927,12 @@ async def run_live_pipeline(
                         "cache_file": async_res.get("cache_file") or "",
                     })
                     if async_res["records"]:
-                        _record_group_rows(grp, async_res["records"])
-                        grp_fetched = len(async_res["records"])
-                        used_full_g1 = True
+                        if any(str(r.get("name") or "").strip() for r in async_res["records"]):
+                            _record_group_rows(grp, async_res["records"])
+                            grp_fetched = len(async_res["records"])
+                            used_full_g1 = True
+                        else:
+                            async_id_only_rows = list(async_res["records"])
                 except LedgerMismatchError:
                     raise
                 except BillingUnknownLockError:
@@ -1939,7 +1951,7 @@ async def run_live_pipeline(
                 except Exception:
                     pass
 
-            # Step 1B: 501–1,000 家（或异步不可用时的兜底）自动执行互斥分片拉取
+            # Step 1B: 501–1,000 家（或异步仅返回 nameId 需补全企业名称时的自动分片水合）
             if not used_full_g1 and not budget_capped and g1_fetch_mode in ("async_export", "sharded_sync"):
                 try:
                     sharded_rows, shard_capped = await _sharded_sync_pull(
@@ -1948,8 +1960,15 @@ async def run_live_pipeline(
                     if shard_capped:
                         budget_capped = True
                     if len(sharded_rows) > len(first_rows):
-                        _record_group_rows(grp, sharded_rows)
-                        grp_fetched = len(sharded_rows)
+                        combined_rows = list(sharded_rows)
+                        if async_id_only_rows:
+                            sharded_ids = {str(r.get("_id") or "").strip() for r in sharded_rows if r.get("_id")}
+                            for ar in async_id_only_rows:
+                                aid = str(ar.get("_id") or "").strip()
+                                if aid and aid not in sharded_ids:
+                                    combined_rows.append(ar)
+                        _record_group_rows(grp, combined_rows)
+                        grp_fetched = len(combined_rows)
                         used_full_g1 = True
                 except LedgerMismatchError:
                     raise
@@ -1959,6 +1978,11 @@ async def run_live_pipeline(
                     budget_capped = True
                 except Exception:
                     pass
+
+            if not used_full_g1 and async_id_only_rows:
+                _record_group_rows(grp, async_id_only_rows)
+                grp_fetched = len(async_id_only_rows)
+                used_full_g1 = True
 
         if not used_full_g1:
             _record_group_rows(grp, first_rows)
@@ -2083,6 +2107,8 @@ async def run_live_pipeline(
                 existing["evidence_snippets"].append(sn)
         for ev in item.get("evidence_details") or []:
             existing["evidence_details"].append(ev)
+        if not existing.get("name") and item.get("name"):
+            existing["name"] = item["name"]
         if not existing.get("socialCreditCode") and item.get("socialCreditCode"):
             existing["socialCreditCode"] = item["socialCreditCode"]
         if not existing.get("nameId") and item.get("nameId"):

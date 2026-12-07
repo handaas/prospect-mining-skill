@@ -26,6 +26,7 @@ from common import (
     format_filter_group,
     format_role_list,
     humanize_signal_text,
+    scrub_public_copy,
 )
 
 # Explicit 8-digit ARGB hex colors (FF alpha) for universal Excel/WPS/Numbers/QuickLook compatibility.
@@ -228,7 +229,7 @@ def write_prospect_workbook(analysis: dict[str, Any], output_path: Path) -> Path
             "",
         ]
         for col, val in enumerate(row, 1):
-            ws_core.cell(idx, col, val)
+            ws_core.cell(idx, col, scrub_public_copy(val) if isinstance(val, str) else val)
 
     last_core_row = max(2, len(core_list) + 1)
     if core_list:
@@ -307,9 +308,9 @@ def write_prospect_workbook(analysis: dict[str, Any], output_path: Path) -> Path
     ]
     for idx, (k1, v1, k2, v2) in enumerate(meta_rows, start=3):
         ws_sum.cell(idx, 1, k1).font = _BOLD_FONT
-        ws_sum.cell(idx, 2, v1).font = _BODY_FONT
+        ws_sum.cell(idx, 2, scrub_public_copy(v1) if isinstance(v1, str) else v1).font = _BODY_FONT
         ws_sum.cell(idx, 3, k2).font = _BOLD_FONT
-        ws_sum.cell(idx, 4, v2).font = _BODY_FONT
+        ws_sum.cell(idx, 4, scrub_public_copy(v2) if isinstance(v2, str) else v2).font = _BODY_FONT
         ws_sum.merge_cells(start_row=idx, start_column=4, end_row=idx, end_column=5)
         for col in range(1, 6):
             ws_sum.cell(idx, col).border = _BORDER
@@ -624,8 +625,8 @@ def write_prospect_workbook(analysis: dict[str, Any], output_path: Path) -> Path
         "1. 旷湖企业数据反映客观工商信息与公开历史记录，不构成已确认采购意向或成交概率预测；2. 联网公开动态信息与旷湖结构化数据分列展示并附 URL 与观测日期。",
     ))
     for idx, (k, v) in enumerate(cal_rows, start=2):
-        ws6.cell(idx, 1, k)
-        ws6.cell(idx, 2, v)
+        ws6.cell(idx, 1, scrub_public_copy(k) if isinstance(k, str) else k)
+        ws6.cell(idx, 2, scrub_public_copy(v) if isinstance(v, str) else v)
     _style_data_rows(ws6, 2, len(cal_rows) + 1, 2, wrap_cols={1, 2}, col_widths=cal_widths, max_cap_lines=16)
     for r in range(2, len(cal_rows) + 2):
         ws6.cell(r, 1).font = _BOLD_FONT

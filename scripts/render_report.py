@@ -6,8 +6,12 @@ from __future__ import annotations
 import argparse
 import html
 import json
+import os
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -27,7 +31,9 @@ from common import (  # noqa: E402
     TAG_EXEC_MODE_LABELS,
     SkillError,
     format_filter_group,
+    highlight_conclusion_html,
     humanize_signal_text,
+    scrub_public_copy,
 )
 from hud_map_js import HUD_MAP_JS  # noqa: E402
 from static_charts import embed_static_charts  # noqa: E402
@@ -122,7 +128,13 @@ def _format_scale_cap(scale: Any, cap_disp: Any) -> str:
 def _esc(value: Any) -> str:
     if value is None or value == "":
         return "-"
-    return html.escape(str(value), quote=True)
+    return html.escape(scrub_public_copy(str(value)), quote=True)
+
+
+def _eh(value: Any) -> str:
+    if value is None or value == "":
+        return "-"
+    return highlight_conclusion_html(_esc(value))
 
 
 def _safe_http_url(url: Any) -> str | None:
@@ -814,13 +826,13 @@ def _render_static_dossier(t: dict[str, Any] | None) -> str:
         f'    <div class="dm-item"><span>成立日期</span><strong id="dos-found">{_esc(t["found_time"])}</strong></div>'
         f'  </div>'
         f'  <div class="dossier-grid">'
-        f'    <div class="df-block"><label>核心推荐匹配原因</label><p id="dos-reason">{_esc(t["match_reason"])}</p></div>'
-        f'    <div class="df-block"><label>场景与痛点契合点</label><p id="dos-pain">{_esc(t["scenario_pain_fit"])}</p></div>'
+        f'    <div class="df-block"><label>核心推荐匹配原因</label><p id="dos-reason">{_eh(t["match_reason"])}</p></div>'
+        f'    <div class="df-block"><label>场景与痛点契合点</label><p id="dos-pain">{_eh(t["scenario_pain_fit"])}</p></div>'
         f'    <div class="df-block"><label>建议切入部门 / 角色</label><p id="dos-dept" class="accent-cyan">{_esc(t["target_department"])}</p></div>'
-        f'    <div class="df-block"><label>近期活跃与扩产信号</label><p id="dos-signals">{_esc(t["active_signals_summary"])}</p></div>'
+        f'    <div class="df-block"><label>近期活跃与扩产信号</label><p id="dos-signals">{_eh(t["active_signals_summary"])}</p></div>'
         f'    <div class="df-block"><label>首通破冰核实问题</label><ol id="dos-questions" class="q-list">{q_items}</ol></div>'
-        f'    <div class="df-block warn-block"><label>核实注意点 / 潜在障碍</label><p id="dos-watchouts">{_esc(t["watchouts"])}</p></div>'
-        f'    <div class="df-block"><label>主营业务画像</label><p id="dos-biz">{_esc(t["ai_business_summary"])}</p></div>'
+        f'    <div class="df-block warn-block"><label>核实注意点 / 潜在障碍</label><p id="dos-watchouts">{_eh(t["watchouts"])}</p></div>'
+        f'    <div class="df-block"><label>主营业务画像</label><p id="dos-biz">{_eh(t["ai_business_summary"])}</p></div>'
         f'    <div class="df-block"><label>联网公开动态核验（{_esc(t["web_intel_date"])}）</label><p id="dos-web">{_esc(t["web_intel_summary"])}</p><div id="dos-urls" class="url-list">{url_links}</div></div>'
         f'    <div class="df-block"><label>资质与信号维度</label><p id="dos-quals" class="muted-small">资质：{_esc(quals_txt)} | 信号维度：{_esc(groups_txt)} | 信用代码：{_esc(t["socialCreditCode"])}</p></div>'
         f'  </div>'
@@ -1639,8 +1651,34 @@ body[data-view-layout="hud-screen"] .ops-stack { display: none; }
   * { transition: none !important; }
   html { scroll-behavior: auto; }
 }
+.hl-tag, .hl-num, .hl-kw, .hl-up, .hl-warn, .hl-risk, .hl-act {
+  padding: 0 4px;
+  border-radius: 3px;
+  font-weight: 700;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.hl-tag { background: rgba(var(--accent-rgb), 0.22); color: var(--accent-text); }
+.hl-num { background: rgba(216, 226, 236, 0.16); color: var(--text-strong); font-variant-numeric: tabular-nums; }
+.hl-kw { background: rgba(56, 189, 248, 0.18); color: #bae6fd; }
+.hl-up { background: rgba(34, 197, 94, 0.20); color: #bbf7d0; }
+.hl-warn { background: rgba(245, 158, 11, 0.22); color: #fde68a; }
+.hl-risk { background: rgba(var(--alert-rgb), 0.22); color: var(--alert-soft); }
+.hl-act { background: rgba(167, 139, 250, 0.22); color: #ddd6fe; }
+body[data-theme="porcelain-light"] .hl-tag { background: #e6f0fa; color: #0b4a82; }
+body[data-theme="porcelain-light"] .hl-num { background: #eef4fb; color: #0c2d52; }
+body[data-theme="porcelain-light"] .hl-kw { background: #e6f6f5; color: #0e5f5c; }
+body[data-theme="porcelain-light"] .hl-up { background: #e7f6ee; color: #0c6b3f; }
+body[data-theme="porcelain-light"] .hl-warn { background: #fef5e6; color: #93570b; }
+body[data-theme="porcelain-light"] .hl-risk { background: #fdecec; color: #9b1c1c; }
+body[data-theme="porcelain-light"] .hl-act { background: #f0ecfe; color: #4c2889; }
+
+@page {
+  size: A4 portrait;
+  margin: 12mm 10mm 13mm;
+}
 @media print {
-  html, body, body[data-view-layout="hud-screen"] { height: auto !important; overflow: visible !important; background: #fff !important; color: #0f172a !important; }
+  html, body, body[data-view-layout="hud-screen"] { height: auto !important; overflow: visible !important; background: #fff !important; color: #0f172a !important; font-size: 9pt; }
   body::before, body::after, .hud-corner, .hud-only, .report-sticky-nav, .theme-popover { display: none !important; }
   .war-shell, body[data-view-layout="hud-screen"] .war-shell { max-width: 100%; padding: 0; position: static; }
   .hud-top-dock, body[data-view-layout="hud-screen"] .hud-top-dock { position: static !important; display: block !important; }
@@ -1656,17 +1694,38 @@ body[data-view-layout="hud-screen"] .ops-stack { display: none; }
   body[data-view-layout="hud-screen"] .cmd-meta,
   body[data-view-layout="hud-screen"] .kpi-hint { display: block !important; }
   body[data-view-layout="hud-screen"] .kpi-strip { display: grid !important; }
-  .cmd-header, .tac-panel, .kpi-card { clip-path: none !important; }
-  .cmd-header { background: #1a212b !important; color: #fff !important; }
-  .cmd-title-wrap h1, .cmd-abstract { color: #fff !important; }
-  .cmd-actions, .ctrl-group, .city-chips, .ops-toolbar, .queue-list, .filter-bar, .hud-map-stage { display: none !important; }
+  .cmd-header, .tac-panel, .kpi-card { clip-path: none !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .cmd-header { background: #0f2942 !important; color: #fff !important; padding: 14px 16px !important; border-radius: 6px; margin-bottom: 10px; }
+  .cmd-title-wrap h1, .cmd-abstract, .cmd-meta { color: #f8fafc !important; }
+  .cmd-header .hl-tag, .cmd-header .hl-num, .cmd-header .hl-kw, .cmd-header .hl-up, .cmd-header .hl-warn, .cmd-header .hl-risk, .cmd-header .hl-act { background: rgba(255,255,255,0.18) !important; color: #fff !important; }
+  .cmd-actions, .ctrl-group, .city-chips, .ops-toolbar, .queue-list, .filter-bar, .hud-map-stage, .ops-pager, .dsl-details { display: none !important; }
   .map-viewport .chart-card { display: block !important; }
   .command-deck, .center-subgrid, .two-col-grid { display: block !important; }
-  .tac-panel, .chart-card, .kpi-card { background: #fff !important; color: #0f172a !important; border: 1px solid #cbd5e1 !important; box-shadow: none !important; margin-bottom: 12px; break-inside: avoid; }
+  .tac-panel, .chart-card, .kpi-card, .insight-card, .df-block { background: #fff !important; color: #0f172a !important; border: 1px solid #cbd5e1 !important; box-shadow: none !important; margin-bottom: 10px; break-inside: avoid; }
+  #sec-core, #sec-caliber { break-inside: auto !important; }
   .tac-panel::before, .tac-panel::after { display: none !important; }
-  .kpi-value, .dossier-name, .df-block p { color: #0f172a !important; text-shadow: none !important; }
-  .data-table th { background: #1a212b !important; color: #fff !important; }
-  .data-table td { color: #0f172a !important; border-color: #cbd5e1 !important; }
+  .panel-title { background: #0f2942 !important; color: #fff !important; }
+  .panel-sub, .kpi-label, .kpi-hint, .dossier-meta, .df-block label, .muted-small { color: #475569 !important; }
+  .kpi-value, .dossier-name, .df-block p, .summary-lead, .summary-list li, .insight-card, .insight-interp { color: #0f172a !important; text-shadow: none !important; }
+  .hl-tag { background: #e6f0fa !important; color: #0b4a82 !important; }
+  .hl-num { background: #eef4fb !important; color: #0c2d52 !important; }
+  .hl-kw { background: #e6f6f5 !important; color: #0e5f5c !important; }
+  .hl-up { background: #e7f6ee !important; color: #0c6b3f !important; }
+  .hl-warn { background: #fef5e6 !important; color: #93570b !important; }
+  .hl-risk { background: #fdecec !important; color: #9b1c1c !important; }
+  .hl-act { background: #f0ecfe !important; color: #4c2889 !important; }
+  .table-wrap { overflow: visible !important; }
+  .chart-card { overflow: hidden !important; }
+  .rail-right > .tac-panel:first-child { display: none !important; }
+  .chart-static { display: block !important; text-align: center !important; }
+  .chart-static svg { width: 100% !important; max-width: 680px !important; max-height: 300px !important; height: auto !important; }
+  .map-viewport .chart-static svg { max-height: 440px !important; }
+  .rail-left .chart-static svg text, .rail-left .chart-static svg tspan,
+  .center-icp-panel .chart-static svg text, .center-icp-panel .chart-static svg tspan { fill: #1e293b !important; }
+  .data-table { font-size: 7.4pt !important; width: 100% !important; border-collapse: collapse; }
+  .data-table th { background: #0f2942 !important; color: #fff !important; padding: 4px 5px !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .data-table td { color: #0f172a !important; border-color: #cbd5e1 !important; padding: 4px 5px !important; word-break: break-word; overflow-wrap: anywhere; }
+  .data-table tr { break-inside: avoid; }
 }
 """
 
@@ -3159,12 +3218,12 @@ def render_html(
     # Insights & Summary
     summary_text = humanize_signal_text(report.get("summary") or "", custom_map=gmap)
     exec_points = [humanize_signal_text(p, custom_map=gmap) for p in (report.get("executive_summary") or [])]
-    pts_html = "".join(f"<li>{_esc(p)}</li>" for p in exec_points)
+    pts_html = "".join(f"<li>{_eh(p)}</li>" for p in exec_points)
     insights = report.get("insights") or []
     insight_cards = "".join(
         f'<div class="insight-card"><strong>{_esc(humanize_signal_text(it.get("feature"), custom_map=gmap))}</strong>'
-        f'<div>证据：{_esc(humanize_signal_text(it.get("evidence"), custom_map=gmap))}</div>'
-        f'<div class="insight-interp">解读：{_esc(humanize_signal_text(it.get("interpretation"), custom_map=gmap))}</div></div>'
+        f'<div>证据：{_eh(humanize_signal_text(it.get("evidence"), custom_map=gmap))}</div>'
+        f'<div class="insight-interp">解读：{_eh(humanize_signal_text(it.get("interpretation"), custom_map=gmap))}</div></div>'
         for it in insights
     )
 
@@ -3346,7 +3405,7 @@ def render_html(
           {demo_badge}
         </div>
         <h1 title="{_esc(report.get('title') or 'B2B 潜在客户拓展作战分析')}">{_esc(report.get('title') or 'B2B 潜在客户拓展作战分析')}</h1>
-        <p class="cmd-abstract">{_esc(report.get('abstract') or '')}</p>
+        <p class="cmd-abstract">{_eh(report.get('abstract') or '')}</p>
       </div>
       <div class="cmd-actions hud-only">
         <button type="button" class="ctrl-btn is-active hud-only" data-hud-toggle="filter">筛选台</button>
@@ -3473,7 +3532,7 @@ def render_html(
           <h3 class="panel-title">市场洞察与分阶段拓客策略</h3>
           <span class="panel-sub">基于客观企业数据 · 严守证据边界</span>
         </div>
-        <p class="summary-lead">{_esc(summary_text)}</p>
+        <p class="summary-lead">{_eh(summary_text)}</p>
         {f'<ul class="summary-list">{pts_html}</ul>' if pts_html else ''}
         {insight_cards}
       </section>
@@ -3606,14 +3665,121 @@ def render_markdown(report: dict[str, Any]) -> str:
         "```",
         "",
     ])
-    return "\n".join(lines)
+    return scrub_public_copy("\n".join(lines))
+
+
+def _find_chromium() -> str | None:
+    for env_key in ("PROSPECT_CHROMIUM_PATH", "CHROME_PATH", "CHROMIUM_PATH", "GOOGLE_CHROME_PATH"):
+        val = os.environ.get(env_key)
+        if val and Path(val).is_file():
+            return val
+    for cmd in ("chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "microsoft-edge"):
+        found = shutil.which(cmd)
+        if found:
+            return found
+    for candidate in (
+        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+        "/Applications/Chromium.app/Contents/MacOS/Chromium",
+        "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+        "/usr/bin/chromium",
+        "/usr/bin/google-chrome",
+    ):
+        if Path(candidate).is_file():
+            return candidate
+    return None
+
+
+def html_to_pdf(document: str, target: Path) -> Path:
+    """Export rendered war-room HTML into a publication-grade A4 PDF (requires Playwright or Chromium)."""
+    target = Path(target)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(dir=target.parent, prefix=".writing-", suffix=".pdf")
+    os.close(fd)
+    tmp = Path(tmp_name)
+    footer_tpl = (
+        '<div style="width:100%;font-size:8px;color:#64748b;padding:0 10mm;'
+        'font-family:-apple-system,BlinkMacSystemFont,PingFang SC,Microsoft YaHei,sans-serif;">'
+        '<span style="float:left">B2B 潜在客户拓展作战分析报告</span>'
+        '<span style="float:right">第 <span class="pageNumber"></span> / <span class="totalPages"></span> 页</span></div>'
+    )
+    try:
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            sync_playwright = None
+        if sync_playwright is not None:
+            with sync_playwright() as pw:
+                launch_kwargs: dict[str, Any] = {"args": ["--no-sandbox"]}
+                sys_browser = _find_chromium()
+                if sys_browser:
+                    launch_kwargs["executable_path"] = sys_browser
+                browser = pw.chromium.launch(**launch_kwargs)
+                try:
+                    page = browser.new_page(viewport={"width": 820, "height": 1160})
+                    page.set_content(document, wait_until="load", timeout=90_000)
+                    page.wait_for_timeout(350)
+                    page.evaluate(
+                        """() => {
+                            const lt = document.querySelector('[data-layout-toggle]');
+                            if (document.body.getAttribute('data-view-layout') === 'hud-screen' && lt) {
+                                lt.click();
+                            }
+                            const themeBtn = document.querySelector('[data-theme-select="porcelain-light"]');
+                            if (themeBtn) {
+                                themeBtn.click();
+                            } else {
+                                document.body.setAttribute('data-theme', 'porcelain-light');
+                            }
+                            const dim2d = document.querySelector('[data-dim-btn="2d"]');
+                            if (dim2d) dim2d.click();
+                            window.dispatchEvent(new Event('resize'));
+                        }"""
+                    )
+                    page.wait_for_timeout(500)
+                    page.emulate_media(media="print")
+                    page.wait_for_timeout(300)
+                    page.pdf(
+                        path=str(tmp),
+                        format="A4",
+                        print_background=True,
+                        display_header_footer=True,
+                        header_template="<span></span>",
+                        footer_template=footer_tpl,
+                        margin={"top": "11mm", "bottom": "14mm", "left": "9mm", "right": "9mm"},
+                    )
+                finally:
+                    browser.close()
+            if tmp.exists() and tmp.stat().st_size > 0:
+                os.replace(tmp, target)
+                return target
+        browser_bin = _find_chromium()
+        if browser_bin:
+            workdir = Path(tempfile.mkdtemp(prefix=".printing-", dir=target.parent))
+            try:
+                html_file = workdir / "report.html"
+                html_file.write_text(document, encoding="utf-8")
+                cmd = [
+                    browser_bin, "--headless=new", "--disable-gpu", "--no-sandbox",
+                    "--run-all-compositor-stages-before-draw", "--virtual-time-budget=5000",
+                    "--no-pdf-header-footer", f"--print-to-pdf={tmp}", html_file.resolve().as_uri(),
+                ]
+                done = subprocess.run(cmd, capture_output=True, timeout=120)
+                if done.returncode == 0 and tmp.exists() and tmp.stat().st_size > 0:
+                    os.replace(tmp, target)
+                    return target
+            finally:
+                shutil.rmtree(workdir, ignore_errors=True)
+        raise SkillError("生成 PDF 需要本机可用的 Playwright Chromium 或 Chrome/Chromium；当前未找到可用浏览器。")
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="将潜在客户挖掘 report.json 独立重渲染为离线作战大屏 HTML 与 Markdown")
+    parser = argparse.ArgumentParser(description="将潜在客户挖掘 report.json 独立重渲染为离线作战大屏 HTML、Markdown 与 A4 PDF")
     parser.add_argument("input_json", type=Path, help="已生成的 report.json 路径")
     parser.add_argument("--html", type=Path, default=None, help="HTML 输出路径")
     parser.add_argument("--md", type=Path, default=None, help="Markdown 输出路径")
+    parser.add_argument("--pdf", type=Path, default=None, help="A4 PDF 输出路径（需要本机 Playwright 或 Chromium）")
     parser.add_argument("--markdown-only", action="store_true", help="仅生成 Markdown（不需要 Node.js 或 ECharts）")
     args = parser.parse_args()
 
@@ -3629,8 +3795,12 @@ def main() -> None:
     if not args.markdown_only:
         html_path = args.html or args.input_json.with_suffix(".html")
         html_path.parent.mkdir(parents=True, exist_ok=True)
-        html_path.write_text(render_html(report), encoding="utf-8")
+        html_doc = render_html(report)
+        html_path.write_text(html_doc, encoding="utf-8")
         outputs["html"] = str(html_path.resolve())
+        if args.pdf:
+            pdf_path = html_to_pdf(html_doc, args.pdf)
+            outputs["pdf"] = str(pdf_path.resolve())
 
     print(json.dumps({"ok": True, "outputs": outputs}, ensure_ascii=False, indent=2))
 

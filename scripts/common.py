@@ -270,7 +270,62 @@ def humanize_signal_text(text: Any, *, custom_map: dict[str, str] | None = None)
             s = s.replace(src, replacements[src])
     s = re.sub(r"\bT_custom_(\d+)\b", r"自定义标签组 \1", s)
     s = re.sub(r"\bG_custom_(\d+)\b", r"自定义信号组 \1", s)
-    return s
+    return scrub_public_copy(s)
+
+
+_PUBLIC_COPY_SUBS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"prospect-mining-mcp-server", re.I), "旷湖潜在客户挖掘数据服务"),
+    (re.compile(r"[a-z0-9_-]+-mcp-server", re.I), "公开企业数据服务"),
+    (re.compile(r"MCP\s*服务", re.I), "数据服务"),
+    (re.compile(r"跨\s*MCP", re.I), "跨业务域"),
+    (re.compile(r"单\s*MCP", re.I), "单业务域"),
+    (re.compile(r"(?<![A-Za-z0-9_])MCP(?![A-Za-z0-9_])", re.I), "企业数据服务"),
+)
+
+
+def scrub_public_copy(text: Any) -> str:
+    """Scrub internal protocol/MCP jargon from business-facing deliverables."""
+    if text is None:
+        return ""
+    out = str(text)
+    if not out:
+        return ""
+    for pattern, repl in _PUBLIC_COPY_SUBS:
+        out = pattern.sub(lambda _m, r=repl: r, out)
+    return out
+
+
+_HL_TOKEN_RE = re.compile(
+    r"(?P<tag>A级优先攻坚|A级-强证据优先攻坚|A级重点攻坚|A级|B级潜力培育|B级-画像契合潜力培育|B级|P0-立即推进|P0|P1-重点跟进|P1|核心可拓客户|核心潜客|终端直客|整线配套伙伴|头部核心客户|标杆客户|重点客户)"
+    r"|(?P<risk>同业竞品|疑似同行|渠道隔离|风险老客|异常/吊销|需隔离|严禁|禁止|高风险|失信|经营异常|误触竞品)"
+    r"|(?P<up>全量覆盖|高度集中|交叉强匹配|强证据|高契合|扩产信号|活跃扩产|优先攻坚|优先推进|高意向|多维信号交叉|核心战区|重点集群)"
+    r"|(?P<warn>待核实|待扩采|未采集余量|部分覆盖|潜力培育|边界|局限|需核实|潜在障碍|暂缓|基础名录|仅作线索)"
+    r"|(?P<act>建议优先|优先切入|首轮重点|分层推进|重点跟进|首通破冰|建议切入|定向补充|按需深挖|优先对接|建议先)"
+    r"|(?P<kw>工业视觉|视觉质检|动力电池|锂电池|高新技术企业|专精特新|招投标|招聘扩产|专利技术|产业链|多高筛|注册资本|决策部门|商业角色)"
+    r"|(?P<num>(?<![A-Za-z0-9_])\d[\d,]*(?:\.\d+)?(?:\s*(?:[%％]|家|组|省|城|项|件|条|个|次|人|年|亿元|万元|倍|分|维|轮))(?![A-Za-z0-9_]))"
+)
+_HTML_TAG_SPLIT_RE = re.compile(r"(<[^>]+>)")
+
+
+def highlight_conclusion_html(escaped_html: str) -> str:
+    """Apply 7-class semantic conclusion highlighting to already-escaped HTML."""
+    if not escaped_html:
+        return ""
+    parts = _HTML_TAG_SPLIT_RE.split(escaped_html)
+    out: list[str] = []
+    for part in parts:
+        if not part:
+            continue
+        if part.startswith("<") and part.endswith(">"):
+            out.append(part)
+            continue
+        out.append(
+            _HL_TOKEN_RE.sub(
+                lambda m: f'<span class="hl-{m.lastgroup}">{m.group(0)}</span>',
+                part,
+            )
+        )
+    return "".join(out)
 
 
 # ==============================================================================
