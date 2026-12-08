@@ -422,7 +422,7 @@ def _prefix_svg_ids(svg: str, prefix: str) -> str:
 def _validate_china_geo(china_geo_path: pathlib.Path | None) -> tuple[pathlib.Path, str]:
     geo_file = pathlib.Path(china_geo_path) if china_geo_path else CHINA_GEO_PATH
     if not geo_file.is_file():
-        raise RuntimeError(f"缺少离线中国地图地理数据：{geo_file}；无法渲染作战地图。")
+        raise RuntimeError(f"缺少离线中国地图地理数据：{geo_file}；无法渲染区域分布地图。")
     try:
         geo_bundle = json.loads(geo_file.read_text(encoding="utf-8"))
         china_fc = geo_bundle.get("china") if isinstance(geo_bundle, dict) else None

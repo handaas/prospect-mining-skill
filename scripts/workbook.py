@@ -303,7 +303,7 @@ def write_prospect_workbook(analysis: dict[str, Any], output_path: Path) -> Path
         ("目标业务与产品", brief.get("user_business") or "-", "筛选策略与覆盖模式", f"{tier_cn} / {comp_cn}（{exp_mode}：{cov_detail}）"),
         ("核心落地场景", "、".join(disc.get("priority_scenarios") or []) or "按业务方向匹配下游核心场景", "目标客群定位", disc.get("target_size_preference") or "全景覆盖大中小型目标生态（支持在大屏按规模与注册资本动态分层筛选）"),
         ("期望商业角色", roles_cn, "建议切入决策部门", "、".join(disc.get("typical_decision_depts") or []) or "按企业体量动态适配关键决策链"),
-        ("报告生成时间", str(analysis.get("generated_at") or "-").replace("T", " ").replace("+00:00", "")[:19], "商业研判与动态核验", f"{sem_cn}（AI 深度研判 {semantic['reviewed_count']}/{semantic['active_count']} 家，公开动态核验 {semantic['web_intel_count']} 家）"),
+        ("报告生成时间", str(analysis.get("generated_at") or "-").replace("T", " ").replace("+00:00", "")[:19], "商业研判与动态核验", f"{sem_cn}（重点客户画像核查 {semantic['reviewed_count']}/{semantic['active_count']} 家，公开动态核验 {semantic['web_intel_count']} 家）"),
         ("参考标杆/存量画像", ("、".join(disc.get("benchmark_customers") or []) or ("已导入存量客户画像" if (brief.get("cohort_import") or {}).get("imported") else "通用行业标杆生态")), "老客/排除名单数", f"{len(brief.get('exclusions') or [])} 家"),
     ]
     for idx, (k1, v1, k2, v2) in enumerate(meta_rows, start=3):

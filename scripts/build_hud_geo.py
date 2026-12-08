@@ -99,7 +99,7 @@ def build(world_path: Path, outline_path: Path, out_path: Path) -> dict:
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="生成离线 HUD 作战地图周边国家与国界轮廓底图资产")
+    parser = argparse.ArgumentParser(description="生成离线 HUD 区域分布地图周边国家与国界轮廓底图资产")
     parser.add_argument("--world", type=Path, required=True, help="Natural Earth 50m 国家边界 GeoJSON")
     parser.add_argument("--outline", type=Path, required=True, help="中国国界轮廓 GeoJSON")
     parser.add_argument("--output", type=Path, default=HUD_GEO_PATH, help="输出路径（默认 assets/asia-hud-geo.json）")

@@ -148,14 +148,24 @@ def build_uniform_report(analysis: dict[str, Any]) -> dict[str, Any]:
         f"围绕「{business_desc}」，采用多维企业画像与活跃商机信号组合定位（{tier_cn}策略），"
         f"目标区域与行业生态全库匹配 {pool_disp} 家，本批纳入分析 {uniq:,} 家唯一企业（{rem_phrase}）。"
         f"经存量老客排重及风险剔除（{funnel['excluded_count']} 家）、同业及渠道分离（{funnel['isolated_count']} 家）后，"
-        f"沉淀可拓展核心潜在客户 {funnel['core_prospect_count']:,} 家（其中 A 级优先攻坚 {funnel['tier_a_count']:,} 家、B 级潜力培育 {funnel['tier_b_count']:,} 家）。"
+        f"沉淀可拓展核心潜在客户 {funnel['core_prospect_count']:,} 家（其中 A 级重点跟进 {funnel['tier_a_count']:,} 家、B 级常规培育 {funnel['tier_b_count']:,} 家）。"
     )
-    summary = exec_brief["summary"] if (exec_brief and exec_brief.get("summary")) else summary_default
+    raw_exec_summary = str((exec_brief or {}).get("summary") or "").strip()
+    _core_tok = f"{funnel['core_prospect_count']:,}"
+    _a_tok = f"{funnel['tier_a_count']:,}"
+    _b_tok = f"{funnel['tier_b_count']:,}"
+    _brief_counts_consistent = bool(
+        raw_exec_summary
+        and (_core_tok in raw_exec_summary or str(funnel["core_prospect_count"]) in raw_exec_summary)
+        and (_a_tok in raw_exec_summary or str(funnel["tier_a_count"]) in raw_exec_summary)
+        and (_b_tok in raw_exec_summary or str(funnel["tier_b_count"]) in raw_exec_summary)
+    )
+    summary = raw_exec_summary if _brief_counts_consistent else summary_default
 
     executive_points = [
-        f"可拓展核心客户：{funnel['core_prospect_count']:,} 家（A 级强匹配优先攻坚 {funnel['tier_a_count']:,} 家 + B 级画像契合培育 {funnel['tier_b_count']:,} 家），占本批有效企业约 {format_derived_pct(funnel['core_prospect_count'], uniq)}。",
+        f"可拓展核心客户：{funnel['core_prospect_count']:,} 家（A 级重点跟进 {funnel['tier_a_count']:,} 家 + B 级常规培育 {funnel['tier_b_count']:,} 家），占本批有效企业约 {format_derived_pct(funnel['core_prospect_count'], uniq)}。",
         f"客群净化隔离：{funnel['isolated_count']:,} 家经销/渠道/疑似同业主体已自动分离防止误触，{funnel['excluded_count']:,} 家老客/经营风险/重复记录已排除。",
-        f"画像研判进度：{sem_cn}（AI 深度研判 {semantic['reviewed_count']}/{semantic['active_count']} 家，公开动态核验 {semantic['web_intel_count']} 家）。",
+        f"重点客户核查进度：已完成 {semantic['reviewed_count']}/{semantic['active_count']} 家重点客户画像与沟通要点整理，公开动态核验 {semantic['web_intel_count']} 家。",
     ]
     if exec_brief and exec_brief.get("next_round_suggestions"):
         executive_points.extend(exec_brief["next_round_suggestions"][:3])
@@ -251,7 +261,7 @@ def build_uniform_report(analysis: dict[str, Any]) -> dict[str, Any]:
         "abstract": (
             f"聚焦「{business_desc}」拓展目标，区域目标市场容量 {pool_disp} 家，本批纳入分析 {uniq:,} 家，"
             f"沉淀可拓展核心客户 {funnel['core_prospect_count']:,} 家（A 级优先攻坚 {funnel['tier_a_count']:,} 家 / B 级潜力培育 {funnel['tier_b_count']:,} 家），"
-            f"自动隔离同业及渠道主体 {funnel['isolated_count']:,} 家，同步交付可分配跟进的 B2B 客户作战清单 Excel。"
+            f"自动隔离同业及渠道主体 {funnel['isolated_count']:,} 家，同步交付可分配跟进的 B2B 目标客户拓展清单 Excel。"
         ),
         "summary": summary,
         "executive_summary": executive_points,
@@ -421,7 +431,7 @@ def main() -> None:
     parser.add_argument("--min-group-hits", type=int, default=2, help="intersection 严选交集模式最少命中的独立高筛组数")
     parser.add_argument("--single-filter", action="store_true", help="退回单高筛条件组模式（默认自动启用多高筛组合）")
     parser.add_argument("--max-leads", type=int, default=100, help="非全量导出模式下本批最大召回并核验企业数")
-    parser.add_argument("--export-all", action="store_true", help="全量导出命中池至作战地图与 Excel（自动多页翻页/异步任务拉取，解除 --max-leads 截断）")
+    parser.add_argument("--export-all", action="store_true", help="全量导出命中池至区域分布地图与 Excel（自动多页翻页/异步任务拉取，解除 --max-leads 截断）")
     parser.add_argument("--enrich-top", type=int, default=None, help="全量导出时仅对多高筛排序前 K 家单企深度补全（默认 50；0=不调单企补全；-1=全量补全）")
     parser.add_argument(
         "--async-export",
@@ -452,7 +462,7 @@ def main() -> None:
     parser.add_argument("--executive-brief", default=None, help="宿主大模型总括 executive-brief.json 路径")
     parser.add_argument("--output", type=Path, default=None, help="报告 JSON 输出路径")
     parser.add_argument("--report-output", type=Path, default=None, help="HTML 报告输出路径（同步产出同前缀 .md）")
-    parser.add_argument("--pdf", action="store_true", help="同步导出出版级 A4 PDF（写入同目录 report.pdf）")
+    parser.add_argument("--pdf", action="store_true", help="同步导出 A4 PDF（写入同目录 report.pdf）")
     parser.add_argument("--pdf-output", type=Path, default=None, help="显式指定 A4 PDF 输出路径")
     parser.add_argument("--xlsx-output", type=Path, default=None, help="6-Sheet Excel 工作簿输出路径")
     parser.add_argument("--markdown-only", action="store_true", help="仅产出 JSON、Markdown 与 Excel，跳过 HTML 静态图渲染")

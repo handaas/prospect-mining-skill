@@ -101,8 +101,8 @@ EXPORT_MODE_LABELS: dict[str, str] = {
 }
 
 SEMANTIC_STATUS_LABELS: dict[str, str] = {
-    "reviewed": "全量已完成 AI 商业画像研判",
-    "partial": "头部重点客户已完成 AI 深度研判与话术生成",
+    "reviewed": "全量已完成重点客户画像核查",
+    "partial": "头部重点客户已完成重点客户画像核查与跟进建议",
     "pending": "已完成结构化商机初筛",
 }
 
@@ -280,6 +280,13 @@ _PUBLIC_COPY_SUBS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"跨\s*MCP", re.I), "跨业务域"),
     (re.compile(r"单\s*MCP", re.I), "单业务域"),
     (re.compile(r"(?<![A-Za-z0-9_])MCP(?![A-Za-z0-9_])", re.I), "企业数据服务"),
+    (re.compile(r"立体作战大屏"), "交互筛选看板"),
+    (re.compile(r"作战大屏"), "交互筛选看板"),
+    (re.compile(r"拓展作战图谱"), "拓展分析报告"),
+    (re.compile(r"作战图谱"), "分析报告"),
+    (re.compile(r"拓展拓展"), "拓展"),
+    (re.compile(r"作战地图"), "分布地图"),
+    (re.compile(r"作战台账"), "跟进台账"),
 )
 
 

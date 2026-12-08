@@ -180,7 +180,7 @@ def _html_table(
 def _load_china_geo(china_geo_path: Path | None = None) -> dict[str, Any]:
     geo_file = Path(china_geo_path) if china_geo_path else CHINA_GEO_PATH
     if not geo_file.is_file():
-        raise RuntimeError(f"缺少离线中国地图地理数据：{geo_file}；无法渲染作战地图。")
+        raise RuntimeError(f"缺少离线中国地图地理数据：{geo_file}；无法渲染区域分布地图。")
     try:
         data = json.loads(geo_file.read_text(encoding="utf-8"))
         if not isinstance(data, dict) or not isinstance(data.get("china"), dict):
@@ -2436,7 +2436,7 @@ _BOOTSTRAP_JS = r"""(function(){
           noteEl.textContent='当前按企业体量/资质条件精准筛选，共锁定 '+matchedRecs.length+' 家已核实或集合打标客户（其余 '+totalRecall+' 家基础名录暂未补充体量字段，可切换「待深挖」查看）。';
           noteEl.style.color='#7dd3fc';
         }else{
-          noteEl.textContent='当前条件下精准锁定 '+matchedRecs.length+' 家企业；3D/2D 作战地图、区域筹码、攻坚队列与跟进清单已同步联动。';
+          noteEl.textContent='当前条件下精准锁定 '+matchedRecs.length+' 家企业；3D/2D 区域分布地图、区域筹码、攻坚队列与跟进清单已同步联动。';
           noteEl.style.color='var(--accent-text)';
         }
       }else{
@@ -3040,7 +3040,7 @@ def render_html(
         f'<button type="button" class="city-chip" data-city-chip="{_esc(cm["city"])}">{_esc(cm["city"])} ({cm["total_all"]})</button>'
         for cm in map_meta["cities"][:18]
     )
-    map_box_html = _chart_box("潜在客户作战态势地图", map_spec, "", role="battle-map")
+    map_box_html = _chart_box("潜在客户区域分布地图", map_spec, "", role="battle-map")
     map_viewport_html = (
         f'<div id="map-viewport" class="map-viewport" data-map-mode="2d">'
         f'  {map_box_html}'
@@ -3370,7 +3370,7 @@ def render_html(
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>{_esc(report.get('title') or '潜在客户作战指挥大屏')}</title>
+<title>{_esc(report.get('title') or '目标客户筛选与拓展清单')}</title>
 <style>{_CSS}</style>
 </head>
 <body data-view-layout="report" data-theme="hud-obsidian" data-hud-filter="open" data-hud-left="open" data-hud-right="open" data-hud-clean="0">
@@ -3380,11 +3380,11 @@ def render_html(
   <nav class="report-sticky-nav report-only" aria-label="报告快速导航">
     <a class="sticky-brand" href="#top" title="回到顶部">
       <span class="live-dot"></span>
-      <span>{_esc(report.get('title') or 'B2B 潜在客户拓展作战分析')}</span>
+      <span>{_esc(report.get('title') or 'B2B 目标客户筛选与拓展分析')}</span>
     </a>
     <div class="sticky-links">
       <a class="cmd-nav" href="#sec-filter-bar">筛选工作台</a>
-      <a class="cmd-nav" href="#sec-warroom">HUD 作战地图</a>
+      <a class="cmd-nav" href="#sec-warroom">区域分布地图</a>
       <a class="cmd-nav" href="#sec-core">客户清单</a>
       <a class="cmd-nav" href="#sec-insights">拓客策略</a>
       <a class="cmd-nav" href="#sec-caliber">口径说明</a>
@@ -3400,11 +3400,11 @@ def render_html(
     <header class="cmd-header">
       <div class="cmd-title-wrap">
         <div class="cmd-badges">
-          <span class="kicker-pill"><span class="live-dot"></span>HANDAAS · B2B 客户拓展作战大屏</span>
+          <span class="kicker-pill"><span class="live-dot"></span>HANDAAS · B2B 目标客户筛选与拓展看板</span>
           {ai_badge}
           {demo_badge}
         </div>
-        <h1 title="{_esc(report.get('title') or 'B2B 潜在客户拓展作战分析')}">{_esc(report.get('title') or 'B2B 潜在客户拓展作战分析')}</h1>
+        <h1 title="{_esc(report.get('title') or 'B2B 目标客户筛选与拓展分析')}">{_esc(report.get('title') or 'B2B 目标客户筛选与拓展分析')}</h1>
         <p class="cmd-abstract">{_eh(report.get('abstract') or '')}</p>
       </div>
       <div class="cmd-actions hud-only">
@@ -3413,7 +3413,7 @@ def render_html(
         <button type="button" class="ctrl-btn is-active hud-only" data-hud-toggle="right">客户队列</button>
         <button type="button" class="ctrl-btn hud-only" id="hud-clean-toggle">纯净大屏</button>
         <a class="cmd-nav report-only" href="#sec-filter-bar">筛选工作台</a>
-        <a class="cmd-nav report-only" href="#sec-warroom">HUD 作战地图</a>
+        <a class="cmd-nav report-only" href="#sec-warroom">区域分布地图</a>
         <a class="cmd-nav" href="#sec-core">客户清单</a>
         <a class="cmd-nav" href="#sec-insights">拓客策略</a>
         <a class="cmd-nav" href="#sec-caliber">口径说明</a>
@@ -3451,7 +3451,7 @@ def render_html(
       <div class="tac-panel map-stage">
         <div class="panel-head">
           <div class="map-head-title">
-            <h3 class="panel-title">战区客户覆盖 HUD 作战地图</h3>
+            <h3 class="panel-title">客户覆盖区域分布地图</h3>
             <div class="panel-sub">{_esc(map_meta['theater_label'])} · 点击覆盖光圈或标签即可下钻目标客户</div>
           </div>
           <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
@@ -3699,7 +3699,7 @@ def html_to_pdf(document: str, target: Path) -> Path:
     footer_tpl = (
         '<div style="width:100%;font-size:8px;color:#64748b;padding:0 10mm;'
         'font-family:-apple-system,BlinkMacSystemFont,PingFang SC,Microsoft YaHei,sans-serif;">'
-        '<span style="float:left">B2B 潜在客户拓展作战分析报告</span>'
+        '<span style="float:left">B2B 目标客户筛选与拓展分析报告</span>'
         '<span style="float:right">第 <span class="pageNumber"></span> / <span class="totalPages"></span> 页</span></div>'
     )
     try:
@@ -3775,7 +3775,7 @@ def html_to_pdf(document: str, target: Path) -> Path:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="将潜在客户挖掘 report.json 独立重渲染为离线作战大屏 HTML、Markdown 与 A4 PDF")
+    parser = argparse.ArgumentParser(description="将潜在客户挖掘 report.json 独立重渲染为离线交互看板 HTML、Markdown 与 A4 PDF")
     parser.add_argument("input_json", type=Path, help="已生成的 report.json 路径")
     parser.add_argument("--html", type=Path, default=None, help="HTML 输出路径")
     parser.add_argument("--md", type=Path, default=None, help="Markdown 输出路径")

@@ -50,7 +50,7 @@ def check_environment(config_path: str | None = None, *, allow_placeholders: boo
 
     hud_ok = HUD_GEO_PATH.is_file()
     if not hud_ok:
-        warnings.append("缺少 assets/asia-hud-geo.json（周边国家底图）；HUD 作战地图将仅绘制中国区域。")
+        warnings.append("缺少 assets/asia-hud-geo.json（周边国家底图）；区域分布地图将仅绘制中国区域。")
 
     return {
         "ok": not errors,

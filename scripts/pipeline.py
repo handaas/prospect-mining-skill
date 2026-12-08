@@ -273,10 +273,6 @@ def _rule_classify_candidate(cand: dict[str, Any], brief: dict[str, Any]) -> dic
             tier = "A"
             prio = "P0" if group_hits >= 3 else "P1"
             summary = f"【高筛集合打标·多维交叉{group_hits}维】已通过高筛条件组标定「{tag_desc}」{size_txt}。"
-        elif len(quals) >= 2:
-            tier = "A"
-            prio = "P1"
-            summary = f"【高筛集合打标·硬资质叠加】已通过高筛条件组核验「{tag_desc}」{size_txt}。"
         else:
             tier = "B"
             prio = "P2"
@@ -285,7 +281,7 @@ def _rule_classify_candidate(cand: dict[str, Any], brief: dict[str, Any]) -> dic
         reason = (
             f"命中{'、'.join(matched_groups_cn) or '目标行业与区域画像'}；"
             f"高筛集合核验标签：{'、'.join(quals or all_tags) or '基础合规主体'}{size_txt}，"
-            f"已落点区域作战地图与全量跟进表（{loc_src}）。"
+            f"已落点区域分布地图与全量跟进表（{loc_src}）。"
         )
         disc_depts = (brief.get("discovery_context") or {}).get("typical_decision_depts") or []
         if disc_depts:
@@ -324,7 +320,7 @@ def _rule_classify_candidate(cand: dict[str, Any], brief: dict[str, Any]) -> dic
             summary = f"【多维信号交叉·{group_hits}维命中】同时契合目标行业与活跃商机特征，建议纳入优先核验梯队。"
             reason = (
                 f"跨维度命中 {group_hits} 项核心业务与活跃信号（{'、'.join(matched_groups_cn)}），"
-                f"具备较高场景契合度；已落点区域作战地图（{loc_src}），建议推进前补充经营细节。"
+                f"具备较高场景契合度；已落点区域分布地图（{loc_src}），建议推进前补充经营细节。"
             )
         else:
             tier = "B"
@@ -332,7 +328,7 @@ def _rule_classify_candidate(cand: dict[str, Any], brief: dict[str, Any]) -> dic
             summary = f"【目标生态名录】符合「{brief.get('user_business') or '目标客户画像'}」核心行业与区域特征。"
             reason = (
                 f"命中「{'、'.join(matched_groups_cn) or '目标行业与区域画像'}」，"
-                f"已纳入全量作战地图与客户跟进清单（{loc_src}），建议结合企业体量与产线情况分层推进。"
+                f"已纳入全量区域分布地图与客户跟进清单（{loc_src}），建议结合企业体量与产线情况分层推进。"
             )
         disc_depts = (brief.get("discovery_context") or {}).get("typical_decision_depts") or []
         return {
@@ -362,7 +358,7 @@ def _rule_classify_candidate(cand: dict[str, Any], brief: dict[str, Any]) -> dic
         + (1 if quals else 0)
         + (1 if cand.get("has_factory_evidence") or cand.get("has_bidding_evidence") or cand.get("has_recruitment_evidence") else 0)
     )
-    if group_hits >= 2 or evidence_strength >= 3:
+    if group_hits >= 2 or evidence_strength >= 4:
         tier = "A"
         prio = "P0" if group_hits >= 3 else "P1"
         cross_tag = f"多维商机交叉验证({group_hits}维) + " if group_hits >= 2 else ""
@@ -1683,10 +1679,10 @@ async def run_live_preview(
     elif multi_hit_samples:
         recommendation = (
             f"主组全库命中 {primary_total or '-'} 家，且首页交叉发现 {len(multi_hit_samples)} 家多高筛叠加主体。"
-            f"请确认是否微调条件，并选择是否全量导出生成作战地图与交付全量 Excel。"
+            f"请确认是否微调条件，并选择是否全量导出生成区域分布地图与交付全量 Excel。"
         )
     elif isinstance(primary_total, int) and primary_total > 50000:
-        recommendation = f"主高筛组命中 {primary_total:,} 家偏宽泛，建议先收窄条件（若需全量导出，Skill 将自动创建异步导出任务）后再生成全量作战地图与 Excel。"
+        recommendation = f"主高筛组命中 {primary_total:,} 家偏宽泛，建议先收窄条件（若需全量导出，Skill 将自动创建异步导出任务）后再生成全量区域分布地图与 Excel。"
 
     n_est = primary_total if isinstance(primary_total, int) and primary_total > 0 else 100
     will_async = isinstance(primary_total, int) and primary_total > ASYNC_EXPORT_THRESHOLD
@@ -1722,7 +1718,7 @@ async def run_live_preview(
         "inherited_tag_count": len(inherited_tags),
         "questions": [
             "1. 条件是否需要修改？（如调整目标区域、国标行业、企业规模人数、注册资本门槛或业务/排噪关键词）",
-            "2. 是否执行全量导出并生成『潜客作战地图 HTML + 全量 Excel 清单』？大名单推荐先用高筛条件组集合全池打标替代昂贵单企明细，请确认以下方案：",
+            "2. 是否执行全量导出并生成『目标客户筛选与拓展清单 HTML + 全量 Excel 清单』？大名单推荐先用高筛条件组集合全池打标替代昂贵单企明细，请确认以下方案：",
         ],
         "delivery_options": [
             {
