@@ -30,7 +30,7 @@
    按当前环境规范安装到实际包含 SKILL.md 的目录；保留已有配置，不默认全局注册。
 2. 使用旷湖 SKILL 平台在线 MCP：配置本 Skill 专属的 PROSPECT_MINING_MCP_URL（以平台返回地址为准）；不部署本地 MCP，不索要 INTEGRATOR_ID / SECRET_ID / SECRET_KEY。
 3. 将下方提供的完整 PROSPECT_MINING_MCP_TOKEN 仅作为本 Skill 专属环境变量 PROSPECT_MINING_MCP_TOKEN 注入运行 Python 的进程，不要配置或复用其他共享或跨 Skill 令牌变量；原样保留逗号等字符，不拆分、不解码、不放进 URL、不手动加 Bearer，不写入仓库、README、SKILL.md、示例配置、报告或终端历史，也不回显 Token 或原始鉴权错误。
-4. 安装依赖后在 Skill 目录运行 scripts/install_charts.py 校验离线 ECharts 5.5.0（隔离网络可用 --from-dir 指定本地资源目录），校验 29 个查询工具后按「预览确认（--preview --live）→ 正式全量执行（--live）」流程产出离线交互报告 report.html、机构级 Word 专报与 report.json。
+4. 安装依赖后在 Skill 目录运行 scripts/install_charts.py 校验离线 ECharts（隔离网络可用 --from-dir 指定本地资源目录），校验 29 个查询工具后按「预览确认（--preview --live）→ 正式全量执行（--live）」流程产出离线交互报告 report.html、机构级 Word 专报与 report.json。
 5. 仅返回脱敏结果：安装目录、服务连接与工具清单状态、命中范围与交付路径；缺少地址或 Token 时明确指出缺失项。
 
 PROSPECT_MINING_MCP_TOKEN：<在此粘贴本人在旷湖 SKILL 平台获取的 prospect-mining-skill 专属完整 Token>
@@ -47,7 +47,7 @@ python3 -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt
 ## 运行环境
 
 - Python 3.10+，核心依赖见 [requirements.txt](requirements.txt)（`mcp>=1.26,<2`、`httpx>=0.27`、`openpyxl>=3.1`、`python-docx>=1.1.0`、`python-dotenv>=1.0`、`Pillow>=10.0.0`）。
-- 生成含离线静态 `<svg>` 图表与 2D 中国地图的 `report.html` 及 Word 专报（`.docx`）需安装 Node.js（推荐当前 LTS，无需额外全局 npm 包）及经 `scripts/install_charts.py` SHA-256 校验的本地 **ECharts 5.5.0**；Word 封面由 `Pillow` 本地生成，2x 高清图谱栅格化优先使用 Playwright Chromium（或本机 Chrome / Edge，并支持 `cairosvg` 回退）。
+- 生成含离线静态 `<svg>` 图表与 2D 中国地图的 `report.html` 及 Word 专报（`.docx`）需安装 Node.js（推荐当前 LTS，无需额外全局 npm 包）及经 `scripts/install_charts.py` SHA-256 校验的本地 **ECharts**；Word 封面由 `Pillow` 本地生成，2x 高清图谱栅格化优先使用 Playwright Chromium（或本机 Chrome / Edge，并支持 `cairosvg` 回退）。
 - 透视区域分布地图基于 **Canvas 2D + CSS 3D** 离线绘制（周边国家底图已内置于 `assets/asia-hud-geo.json`），零 WebGL 与零外部 CDN 依赖；查看已生成的 `report.html` 或使用 `--markdown-only` 兼容模式时无需 Node.js。
 
 ```sh
@@ -86,7 +86,7 @@ $env:PROSPECT_MINING_MCP_TOKEN = "your_32_plus_char_exclusive_token"
 
 ### 方式二：本地 STDIO 模式（同机开发/联调）
 
-若同级工作区已部署 `prospect-mining-mcp-server`，未配置 HTTP URL 时会自动通过 `scripts/mcp_server_wrapper.py` 以 STDIO 模式拉起本地服务并传参 `--query-contract v1`（网关凭据保留在服务端 `.env` 中，脚本不打印、不复制任何密钥）：
+若同级工作区已部署 `prospect-mining-mcp-server`，未配置 HTTP URL 时会自动通过 `scripts/mcp_server_wrapper.py` 以 STDIO 模式拉起本地服务（网关凭据保留在服务端 `.env` 中，脚本不打印、不复制任何密钥）：
 
 ```sh
 export HANDAAS_MCP_SERVER_ROOT="$(cd ../../handaas-mcp-server && pwd)"
@@ -190,7 +190,7 @@ python scripts/render_report.py output/vision_q4/report.json
 python scripts/deliver_prospect_docx.py output/vision_q4/report.json
 ```
 
-## 交付产物（V3 标准）
+## 交付产物
 
 每批次默认产出三类核心成品到本机 `output/<批次>/`（不包含在远端 Git 仓库中；默认不再产出 `.md`、`.pdf` 与 `.xlsx`）：
 
@@ -238,7 +238,7 @@ python -m pytest -q tests/
 3. **Streamable HTTP 返回 `401` / `403` / `421`**
    - 检查 `PROSPECT_MINING_MCP_URL` 是否为有效 HTTPS（非本机 loopback 禁止明文 HTTP）且无查询参数；检查 `PROSPECT_MINING_MCP_TOKEN` 是否满足 ≥32 位非空白可打印 ASCII 且与服务端一致；HTTP 421 时需在服务端配置 `PROSPECT_ALLOWED_HOSTS` / `PROSPECT_ALLOWED_ORIGINS`。
 4. **渲染 HTML 提示缺少 Node.js 或 ECharts**
-   - 执行 `node --version` 确认 Node.js 在 `PATH` 中，并重新运行 `python scripts/install_charts.py` 校验本地 `assets/vendor/echarts.min.js`；或临时加 `--markdown-only` 先输出兼容版 Markdown。
+   - 执行 `node --version` 确认 Node.js 在 `PATH` 中，并重新运行 `python scripts/install_charts.py` 校验本地 `assets/vendor/echarts.min.js`；或临时加 `--markdown-only` 先输出离线 Markdown。
 5. **本地 STDIO 模式提示找不到服务或依赖缺失**
    - 设置 `HANDAAS_MCP_SERVER_ROOT` 指向包含 `prospect-mining-mcp-server` 的父目录，并通过 `PROSPECT_MINING_MCP_PYTHON` 指定安装了依赖的服务端解释器；使用本地 `.env` 时确保 `HANDAAS_UNIFIED_ENV` 路径准确且权限受控。
 
@@ -247,6 +247,6 @@ python -m pytest -q tests/
 - [使用流程与规范](SKILL.md)
 - [执行手册与 JSON 模板](references/host-agent-playbook.md)
 - [236 字段高级筛选 DSL 与多高筛组合指南](references/advanced-filter-dsl.md)
-- [236 字段全量用法手册（实测校准版）](references/filter-fields-236.md)
+- [236 字段全量用法手册](references/filter-fields-236.md)
 - [29 个数据产品与补全深度说明](references/api-reference.md)
-- [V3 HTML + Word + JSON 报告输出契约](references/report-output.md)
+- [HTML + Word + JSON 报告输出契约](references/report-output.md)
