@@ -135,6 +135,36 @@ def normalize_regions(regions: list[str], *, mode: str) -> list[list[str]]:
     return result
 
 
+_SIMPLE_OPER_STATUS_MAP: dict[str, str] = {
+    "营业": "营业",
+    "存续": "营业",
+    "在营": "营业",
+    "在业": "营业",
+    "正常": "营业",
+    "开业": "营业",
+    "吊销": "吊销",
+    "注销": "注销",
+    "其他": "其他",
+}
+
+
+def normalize_simple_oper_status(raw: str | None) -> str:
+    """Normalize operating status for 69034296 / 690367b5 (valid enums: 营业/吊销/注销/其他; 存续 -> 营业)."""
+    key = str(raw or "").strip()
+    if not key:
+        return "营业"
+    return _SIMPLE_OPER_STATUS_MAP.get(key, "营业")
+
+
+def normalize_fair_region(raw: str | None) -> str:
+    """Normalize exhibition region into short province name (e.g. '上海市' -> '上海', '广东省,深圳市' -> '广东')."""
+    text = str(raw or "").strip()
+    if not text:
+        return ""
+    pair = normalize_region_pair(text, mode="advanced")
+    return pair[0] if pair else text
+
+
 def resolve_cert_tree_paths(cert_types: list[str], *, require_high_tech: bool = False, require_specialized_new: bool = False) -> list[list[str]]:
     """Map human certificate labels to verified 2D certTypeList tree paths."""
     paths: list[list[str]] = []
@@ -674,14 +704,16 @@ def compile_multi_filter_plan(
 
 def _build_simple_fallback(brief: dict[str, Any]) -> dict[str, Any]:
     """Build 11-parameter lightweight filter fallback (69034296 / 690367b5) with '省'-suffixed provinces."""
-    params: dict[str, Any] = {"operStatus": "营业"}
+    constraints = brief.get("constraints") or {}
+    params: dict[str, Any] = {
+        "operStatus": normalize_simple_oper_status(constraints.get("oper_status")),
+    }
     regions_simple = normalize_regions(list(brief.get("regions") or []), mode="simple")
     if regions_simple:
         params["address"] = regions_simple
     industries = [str(x).strip() for x in (brief.get("industries") or []) if str(x).strip()]
     if industries:
         params["industries"] = re.split(r"[/,>]+", industries[0])[0].strip()
-    constraints = brief.get("constraints") or {}
     if constraints.get("found_after"):
         params["foundTimeGte"] = str(constraints["found_after"])
     if constraints.get("found_before"):
@@ -694,6 +726,174 @@ def _build_simple_fallback(brief: dict[str, Any]) -> dict[str, Any]:
     if biz_kws and len(params) == 1:
         params["name"] = biz_kws[0]
     return params
+
+
+def compile_tam_funnel_queries(brief: dict[str, Any]) -> list[dict[str, Any]]:
+    """Compile 1-3 instant (<0.5s, zero-export) TAM/SAM macro sizing queries via simple_filter_count (69034296)."""
+    constraints = brief.get("constraints") or {}
+    oper_status = normalize_simple_oper_status(constraints.get("oper_status"))
+    regions_simple = normalize_regions(list(brief.get("regions") or []), mode="simple")
+    # Also compute province-level 2D array for regional TAM benchmark (e.g. [["广东省"]])
+    prov_simple: list[list[str]] = []
+    seen_p: set[str] = set()
+    for pair in regions_simple:
+        if pair and pair[0] not in seen_p:
+            seen_p.add(pair[0])
+            prov_simple.append([pair[0]])
+
+    industries = [str(x).strip() for x in (brief.get("industries") or []) if str(x).strip()]
+    top_industry = re.split(r"[/,>]+", industries[0])[0].strip() if industries else ""
+
+    steps: list[dict[str, Any]] = []
+    if regions_simple and top_industry:
+        reg_label = "、".join("".join(p) for p in regions_simple[:3]) + ("等" if len(regions_simple) > 3 else "")
+        # Step 1: Province-wide Industry TAM (when city-level regions were specified, show province benchmark too)
+        if prov_simple and prov_simple != regions_simple:
+            prov_label = "、".join(p[0] for p in prov_simple[:3])
+            steps.append({
+                "stage_id": "tam_province_industry",
+                "label": f"{prov_label}·{top_industry}大盘（在营）",
+                "tier_tag": "TAM 省级行业大盘",
+                "tool_name": "prospect_query_simple_filter_count",
+                "params": {"address": prov_simple, "industries": top_industry, "operStatus": oper_status},
+                "rationale": f"零导出即时摸底 {prov_label} {top_industry} 存续在营企业总盘。",
+            })
+        # Step 2: Target Region + Industry SAM
+        steps.append({
+            "stage_id": "sam_region_industry",
+            "label": f"{reg_label}·{top_industry}（在营）",
+            "tier_tag": "SAM 目标区域行业池",
+            "tool_name": "prospect_query_simple_filter_count",
+            "params": {"address": regions_simple, "industries": top_industry, "operStatus": oper_status},
+            "rationale": f"锁定目标投放区域（{reg_label}）内 {top_industry} 在营企业基数。",
+        })
+        # Step 3: Qualified SAM with capital scale threshold (explicit min_capital or default 1,000万 scale reference)
+        cap_thr = constraints.get("min_reg_capital_wan")
+        eff_cap = min(float(cap_thr), 999998.0) if (cap_thr is not None and float(cap_thr) > 0) else 1000.0
+        cap_label = f"注册资本≥{_fmt_num(eff_cap)}万"
+        sam_params: dict[str, Any] = {
+            "address": regions_simple,
+            "industries": top_industry,
+            "operStatus": oper_status,
+            "regCapitalRmbGte": int(eff_cap) if float(eff_cap).is_integer() else eff_cap,
+        }
+        if constraints.get("found_after"):
+            sam_params["foundTimeGte"] = str(constraints["found_after"])
+        if constraints.get("found_before"):
+            sam_params["foundTimeLte"] = str(constraints["found_before"])
+        steps.append({
+            "stage_id": "sam_scaled_industry",
+            "label": f"{reg_label}·{top_industry}（{cap_label}）",
+            "tier_tag": "SAM 规模门槛可触达池",
+            "tool_name": "prospect_query_simple_filter_count",
+            "params": sam_params,
+            "rationale": f"在目标区域行业盘中叠加{cap_label}门槛，衡量具备中大型采购预算潜力的可触达规模。",
+        })
+    elif regions_simple:
+        reg_label = "、".join("".join(p) for p in regions_simple[:3])
+        steps.append({
+            "stage_id": "tam_region_all",
+            "label": f"{reg_label}全行业在营大盘",
+            "tier_tag": "TAM 区域大盘",
+            "tool_name": "prospect_query_simple_filter_count",
+            "params": {"address": regions_simple, "operStatus": oper_status},
+            "rationale": f"摸底 {reg_label} 区域在营企业总量基线。",
+        })
+    elif top_industry:
+        steps.append({
+            "stage_id": "tam_national_industry",
+            "label": f"全国·{top_industry}在营大盘",
+            "tier_tag": "TAM 行业大盘",
+            "tool_name": "prospect_query_simple_filter_count",
+            "params": {"industries": top_industry, "operStatus": oper_status},
+            "rationale": f"摸底全国 {top_industry} 在营企业总量基线。",
+        })
+    return steps
+
+
+def compile_dedicated_sourcing_queries(brief: dict[str, Any]) -> list[dict[str, Any]]:
+    """Compile explicitly requested dedicated sourcing channels: Factories, Channels/Distributors, Exhibitors."""
+    inc = brief.get("include_signals") or {}
+    factory_kws = [str(k).strip() for k in (inc.get("factory_keywords") or []) if str(k).strip()]
+    channel_kws = [str(k).strip() for k in (inc.get("channel_keywords") or []) if str(k).strip()]
+    exhibitor_kws = [str(k).strip() for k in (inc.get("exhibitor_keywords") or []) if str(k).strip()]
+    fair_region_raw = str(inc.get("fair_region") or "").strip()
+    channel_trade = str(inc.get("channel_trade_type") or "").strip()
+    regions_simple = normalize_regions(list(brief.get("regions") or []), mode="simple")
+
+    queries: list[dict[str, Any]] = []
+
+    # 1. Factory Search (66aa4eac4bb1f40b86c46efe) — 2D address array when regions specified; max pageSize=10
+    if factory_kws:
+        f_params: dict[str, Any] = {
+            "matchKeyword": "、".join(factory_kws[:5]),
+            "keywordType": "综合搜索",
+            "pageIndex": 1,
+            "pageSize": 10,
+        }
+        if regions_simple:
+            f_params["address"] = regions_simple
+        queries.append({
+            "channel": "search_factories",
+            "label": "实体生产工厂定向检索",
+            "tool_name": "prospect_query_search_factories",
+            "params": f_params,
+            "weight": 2.2,
+            "purpose": f"按主营产品关键词「{'、'.join(factory_kws[:5])}」定向检索具备实体生产制造能力的工厂企业",
+        })
+
+    # 2. Channel / Distributor Search (66b71b498dd25dbfbe8b0acd) — 2D address array when regions specified
+    if channel_kws:
+        c_params: dict[str, Any] = {
+            "matchKeyword": "、".join(channel_kws[:5]),
+            "keywordType": "综合搜索",
+            "pageIndex": 1,
+            "pageSize": 15,
+        }
+        if regions_simple:
+            c_params["address"] = regions_simple
+        if channel_trade in ("全部", "外贸", "内贸"):
+            c_params["channelTradeType"] = channel_trade
+        queries.append({
+            "channel": "search_channels",
+            "label": "渠道经销代理定向检索",
+            "tool_name": "prospect_query_search_channels",
+            "params": c_params,
+            "weight": 1.8,
+            "purpose": f"按品类关键词「{'、'.join(channel_kws[:5])}」定向检索区域内贸/外贸经销商、代理商与渠道商",
+        })
+
+    # 3. Exhibitor Search (66d5b7e0537c3f61d646c473) — fairRegion normalized to short province (e.g. 广东/上海)
+    if exhibitor_kws or fair_region_raw:
+        eff_ex_kws = exhibitor_kws or list(inc.get("fair_keywords") or []) or list(inc.get("business_keywords") or [])
+        ex_kw = eff_ex_kws[0] if eff_ex_kws else ""
+        ex_region = normalize_fair_region(fair_region_raw or ((brief.get("regions") or [""])[0]))
+        e_params: dict[str, Any] = {"pageIndex": 1, "pageSize": 15}
+        if ex_kw:
+            e_params["matchKeyword"] = ex_kw
+            e_params["fairIndustries"] = ex_kw
+        if ex_region:
+            e_params["fairRegion"] = ex_region
+        if len(e_params) > 2:
+            fallback_params: dict[str, Any] = {"pageIndex": 1, "pageSize": 15}
+            if ex_kw:
+                fallback_params["matchKeyword"] = ex_kw
+            if ex_region:
+                fallback_params["fairRegion"] = ex_region
+            queries.append({
+                "channel": "search_exhibitors",
+                "label": "行业活跃展商定向检索",
+                "tool_name": "prospect_query_search_exhibitors",
+                "params": e_params,
+                "fallback_params": fallback_params if "fairIndustries" in e_params else None,
+                "weight": 2.0,
+                "purpose": (
+                    f"定向检索{'在' + ex_region + '参展的' if ex_region else ''}"
+                    f"「{ex_kw or '目标行业'}」高频活跃参展企业（含参展场次与最近参展时间）"
+                ),
+            })
+
+    return queries
 
 
 def _build_auxiliary_queries(brief: dict[str, Any]) -> list[dict[str, Any]]:
@@ -1201,5 +1401,7 @@ def compile_strategies(
         ),
         "tag_filter_plan": compile_tag_filter_groups(brief, tiers[eff_tier]["advanced_filter"]),
         "simple_filter_fallback": _build_simple_fallback(brief),
+        "tam_funnel_queries": compile_tam_funnel_queries(brief),
+        "dedicated_sourcing_queries": compile_dedicated_sourcing_queries(brief),
         "auxiliary_queries": _build_auxiliary_queries(brief),
     }

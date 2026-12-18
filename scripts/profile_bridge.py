@@ -190,39 +190,64 @@ def extract_from_cohort_report(report_path: Path) -> dict[str, Any]:
             "reason": "已在存量客户画像名单中（自动去重）",
         })
 
-    candidate_lists: list[list[Any]] = []
-    if isinstance(report.get("representative_records"), list):
-        candidate_lists.append(report["representative_records"])
     core = report.get("core_analysis") if isinstance(report.get("core_analysis"), dict) else {}
-    for key in ("enterprises", "enterprise_profiles", "cohort_members", "verified_enterprises", "records"):
-        if isinstance(core.get(key), list):
-            candidate_lists.append(core[key])
+    profiles = core.get("profiles")
+    v3_profiles = isinstance(profiles, list)
+    candidate_lists: list[list[Any]] = []
+    if v3_profiles:
+        mappings = core.get("mappings")
+        counted_subjects = None
+        if isinstance(mappings, list):
+            counted_subjects = {
+                row["subject_id"]
+                for row in mappings
+                if isinstance(row, dict)
+                and row.get("subject_id")
+                and row.get("counted_in_N") is True
+                and row.get("mapping_status") == "matched"
+            }
+        candidate_lists.append([
+            row for row in profiles
+            if isinstance(row, dict) and row.get("resolution_status") == "confirmed"
+            and (counted_subjects is None or row.get("subject_id") in counted_subjects)
+        ])
+    else:
+        if isinstance(report.get("representative_records"), list):
+            candidate_lists.append(report["representative_records"])
+        for key in ("enterprises", "enterprise_profiles", "cohort_members", "verified_enterprises", "records"):
+            if isinstance(core.get(key), list):
+                candidate_lists.append(core[key])
 
     for rows in candidate_lists:
         for row in rows:
             if not isinstance(row, dict):
                 continue
-            name = str(row.get("name") or row.get("entName") or row.get("企业名称") or "").strip()
-            credit = str(row.get("socialCreditCode") or row.get("统一社会信用代码") or "").strip()
+            name = str(row.get("name") or row.get("entName") or row.get("企业名称") or row.get("enterprise_name") or "").strip()
+            credit = str(row.get("socialCreditCode") or row.get("统一社会信用代码") or row.get("social_credit_code") or "").strip()
             nid = str(row.get("nameId") or row.get("_id") or "").strip()
             if name or credit or nid:
                 add_excl(name, credit, nid)
             ind = str(row.get("industry") or row.get("firstIndustry") or row.get("国标行业") or row.get("所属行业") or "").strip()
-            if ind and ind != "-":
+            if v3_profiles:
+                levels = [str(row.get(key) or "").strip() for key in ("industry_l1", "industry_l2")]
+                confirmed_levels = [level for level in dict.fromkeys(levels) if level not in {"", "-", "—"}]
+                ind = "/".join(confirmed_levels) or ind
+            if ind and ind not in {"-", "—"}:
                 industries[ind] += 1
             prov = str(row.get("province") or row.get("省份") or "").strip()
             city = str(row.get("city") or row.get("城市") or "").strip()
             if prov and prov != "-":
                 regions[f"{prov},{city}" if city and city != "-" else prov] += 1
-            sc = str(row.get("enterpriseSize") or row.get("scale") or row.get("企业规模") or "").strip()
+            sc = str(row.get("enterpriseSize") or row.get("scale") or row.get("企业规模") or row.get("size") or "").strip()
             if sc and sc != "-":
                 scales[sc] += 1
             for tag_key in ("businessTags", "tags", "keywords", "主营产品", "业务词"):
                 val = row.get(tag_key)
                 if isinstance(val, list):
-                    for t in val:
-                        if str(t).strip():
-                            keywords[str(t).strip()] += 1
+                    row_terms = dict.fromkeys(t.strip() for t in val if isinstance(t, str))
+                    for term in row_terms:
+                        if term not in {"", "-", "—"}:
+                            keywords[term] += 1
                 elif isinstance(val, str) and val.strip() and val.strip() != "-":
                     for t in _split_csv_terms(val):
                         keywords[t] += 1
@@ -234,7 +259,7 @@ def extract_from_cohort_report(report_path: Path) -> dict[str, Any]:
         ("top_business_terms", keywords),
     ):
         items = core.get(dist_key)
-        if isinstance(items, list):
+        if not v3_profiles and isinstance(items, list):
             for item in items:
                 if isinstance(item, dict):
                     label = str(item.get("name") or item.get("label") or item.get("term") or "").strip()
@@ -258,6 +283,38 @@ def extract_from_cohort_report(report_path: Path) -> dict[str, Any]:
     }
 
 
+def _cohort_import_metadata(cohort_info: dict[str, Any] | None) -> dict[str, Any]:
+    return {
+        "imported": cohort_info is not None,
+        "source_report": cohort_info["source_report"] if cohort_info else None,
+        "source_title": cohort_info["source_title"] if cohort_info else None,
+        "imported_exclusion_count": len(cohort_info["exclusions"]) if cohort_info else 0,
+    }
+
+
+def apply_cohort_exclusions(brief: dict[str, Any], profile_report: Path) -> None:
+    """Supplement the exclusions of an existing brief while respecting its confirmed filters."""
+    cohort_info = extract_from_cohort_report(profile_report)
+    exclusions = list(brief.get("exclusions") or [])
+
+    def identity(row: dict[str, str]) -> tuple[str, str, str]:
+        return (
+            normalize_company_name(row.get("name") or ""),
+            normalize_credit_code(row.get("socialCreditCode") or ""),
+            (row.get("nameId") or "").strip(),
+        )
+
+    seen = {identity(row) for row in exclusions}
+    for row in cohort_info["exclusions"]:
+        key = identity(row)
+        if key not in seen:
+            exclusions.append(row)
+            seen.add(key)
+    brief["exclusions"] = exclusions
+    brief["suspect_exclusions"] = detect_suspect_exclusions(exclusions)
+    brief["cohort_import"] = _cohort_import_metadata(cohort_info)
+
+
 def build_targeting_brief(
     *,
     business: str = "",
@@ -278,6 +335,11 @@ def build_targeting_brief(
     license_keywords: list[str] | None = None,
     std_keywords: list[str] | None = None,
     fair_keywords: list[str] | None = None,
+    factory_keywords: list[str] | None = None,
+    channel_keywords: list[str] | None = None,
+    exhibitor_keywords: list[str] | None = None,
+    fair_region: str | None = None,
+    channel_trade_type: str | None = None,
     min_reg_capital_wan: float | None = None,
     min_paid_capital_wan: float | None = None,
     min_scale_staff: int | None = None,
@@ -337,9 +399,15 @@ def build_targeting_brief(
         merged_include = [t for t in dict.fromkeys(raw_tokens) if t not in stop][:8]
 
     merged_exclude = _split_csv_terms(exclude_keywords) or ["房地产", "物业管理", "餐饮管理", "小额贷款", "劳务派遣"]
+    merged_factory_kws = _split_csv_terms(factory_keywords)
+    merged_channel_kws = _split_csv_terms(channel_keywords)
+    merged_exhibitor_kws = _split_csv_terms(exhibitor_keywords)
+    effective_target_roles = list(target_roles) if target_roles else ["target_end_user"]
+    if merged_channel_kws and not target_roles and "channel_distributor" not in effective_target_roles:
+        effective_target_roles.append("channel_distributor")
 
     return {
-        "schema_version": "2.1",
+        "schema_version": "2.2",
         "user_business": merged_business,
         "discovery_context": discovery_context or {
             "confirmed": False,
@@ -351,7 +419,7 @@ def build_targeting_brief(
             "benchmark_customers": [],
             "deal_size_band": "",
         },
-        "target_roles": target_roles or ["target_end_user"],
+        "target_roles": effective_target_roles,
         "regions": merged_regions,
         "exclude_regions": list(exclude_regions or []),
         "industries": merged_industries,
@@ -366,6 +434,11 @@ def build_targeting_brief(
             "license_keywords": _split_csv_terms(license_keywords),
             "std_keywords": _split_csv_terms(std_keywords),
             "fair_keywords": _split_csv_terms(fair_keywords),
+            "factory_keywords": merged_factory_kws,
+            "channel_keywords": merged_channel_kws,
+            "exhibitor_keywords": merged_exhibitor_kws,
+            "fair_region": (fair_region or "").strip(),
+            "channel_trade_type": (channel_trade_type or "").strip(),
         },
         "exclude_signals": {
             "name_or_business_nin": merged_exclude,
@@ -393,12 +466,7 @@ def build_targeting_brief(
             "require_icp": bool(require_icp),
             "financing_series": _split_csv_terms(financing_series),
         },
-        "cohort_import": {
-            "imported": cohort_info is not None,
-            "source_report": cohort_info["source_report"] if cohort_info else None,
-            "source_title": cohort_info["source_title"] if cohort_info else None,
-            "imported_exclusion_count": len(cohort_info["exclusions"]) if cohort_info else 0,
-        },
+        "cohort_import": _cohort_import_metadata(cohort_info),
         "web_research_notes": web_research_notes or [],
         "custom_filter_groups": custom_filter_groups or [],
         "tag_profile": (str(tag_profile or "standard").strip() or "standard"),

@@ -146,6 +146,10 @@ FILTER_GROUP_LABELS: dict[str, str] = {
     "search_bidding": "招投标采购反查",
     "search_by_patent": "核心专利技术反查",
     "search_by_certificate": "行业资质证书反查",
+    "search_factories": "实体生产工厂定向检索",
+    "search_channels": "渠道经销代理定向检索",
+    "search_exhibitors": "行业活跃展商定向检索",
+    "simple_filter_count": "区域行业大盘容量摸底",
 }
 
 FILTER_GROUP_SHORT_LABELS: dict[str, str] = {
@@ -180,6 +184,10 @@ FILTER_GROUP_SHORT_LABELS: dict[str, str] = {
     "search_bidding": "招投标反查",
     "search_by_patent": "专利技术反查",
     "search_by_certificate": "资质证书反查",
+    "search_factories": "工厂定向检索",
+    "search_channels": "渠道经销检索",
+    "search_exhibitors": "活跃展商检索",
+    "simple_filter_count": "大盘容量摸底",
 }
 
 FILTER_ROLE_LABELS: dict[str, str] = {
@@ -209,6 +217,14 @@ TAG_EXEC_MODE_LABELS: dict[str, str] = {
 
 MCP_SERVER_LABELS: dict[str, str] = {
     "prospect-mining-mcp-server": "旷湖潜在客户挖掘数据服务",
+}
+
+RISK_TIER_LABELS: dict[str, str] = {
+    "clean": "低风险清洁（当前及历史均无异常）",
+    "historical_only": "当前清洁·仅存历史已结记录",
+    "current_watch": "当前/近12月一般关注（涉诉/公告需核验）",
+    "redline_excluded": "当前高危红线风险（失信/限高/在列异常/近12月被执行）",
+    "unchecked": "未触发单企风险核验",
 }
 
 
@@ -280,6 +296,10 @@ _PUBLIC_COPY_SUBS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"跨\s*MCP", re.I), "跨业务域"),
     (re.compile(r"单\s*MCP", re.I), "单业务域"),
     (re.compile(r"(?<![A-Za-z0-9_])MCP(?![A-Za-z0-9_])", re.I), "企业数据服务"),
+    (re.compile(r"[a-z0-9_-]+-skill\b", re.I), "企业分析引擎"),
+    (re.compile(r"--max-pages\b", re.I), "分页深度"),
+    (re.compile(r"待\s*AI\s*语义审校", re.I), "结构化初筛"),
+    (re.compile(r"不能据此推断总体"), "按当前筛选范围统计"),
     (re.compile(r"立体作战大屏"), "交互筛选看板"),
     (re.compile(r"作战大屏"), "交互筛选看板"),
     (re.compile(r"拓展作战图谱"), "拓展分析报告"),
@@ -287,6 +307,48 @@ _PUBLIC_COPY_SUBS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"拓展拓展"), "拓展"),
     (re.compile(r"作战地图"), "分布地图"),
     (re.compile(r"作战台账"), "跟进台账"),
+    (re.compile(r"同步交付可分配跟进的\s*B2B\s*目标客户拓展清单\s*Excel[。.]?"), "同步交付交互式区域分布看板、Word 专项分析报告与结构化客户数据。"),
+    (re.compile(r"[；;]\s*命中实测白名单字段[：:][^。；;]*"), ""),
+    (re.compile(r"多维商机信号共振"), "跟进评分的参考记录"),
+    (re.compile(r"(\d+)\s*维共振"), "记录命中 \1 类"),
+    (re.compile(r"（(?:强|高优)共振）"), ""),
+    (re.compile(r"商机信号共振|信号共振"), "各类参考记录"),
+    (re.compile(r"共振"), "多项记录吻合"),
+    (re.compile(r"区域细分赛道的可触达市场天花板与下轮扩采空间"), "符合地域、行业和业务条件的企业规模"),
+    (re.compile(r"区域赛道天花板与扩采空间"), "各地区符合筛选条件的企业规模"),
+    (re.compile(r"同赛道设备"), "相同用途的设备"),
+    (re.compile(r"SAM 规模门槛可触达池"), "达到规模条件的企业"),
+    (re.compile(r"衡量具备中大型采购预算潜力的可触达规模"), "统计符合注册资本条件的企业"),
+    (re.compile(r"可触达"), "可联系"),
+    (re.compile(r"定向触达"), "联系意向企业"),
+    (re.compile(r"触达路径"), "联系安排"),
+    (re.compile(r"触达"), "联系"),
+    (re.compile(r"主召回锚点池"), "初筛企业名单"),
+    (re.compile(r"核心行业与主营业务锚点"), "核心行业与主营业务条件"),
+    (re.compile(r"锚点"), "参考条件"),
+    (re.compile(r"核心研判"), "分析要点"),
+    (re.compile(r"主战场|战区"), "地区"),
+    (re.compile(r"作战详情卡"), "企业详情"),
+    (re.compile(r"抓手"), "核查事项"),
+    (re.compile(r"提纯"), "按条件筛选"),
+    (re.compile(r"复刻"), "筛选同类企业"),
+    (re.compile(r"优先攻坚|重点攻坚"), "优先跟进"),
+    (re.compile(r"属地化陌拜"), "当地走访"),
+    (re.compile(r"三通道并行滚雪球扩样"), "按三类名单补充核查"),
+    (re.compile(r"高优直客 vs B 级潜力培育"), "重点跟进和 B 级常规跟进"),
+    (re.compile(r"高危红线|当期红线"), "近期高风险事项"),
+    (re.compile(r"自动拦截防坏账"), "暂缓跟进并复核"),
+    (re.compile(r"保留未误杀（历史已修复）"), "仅有历史已结记录"),
+    (re.compile(r"正常保留未误杀"), "列入历史记录"),
+    (re.compile(r"保护性保留(?:未|不)误杀"), "单列并复核结案状态"),
+    (re.compile(r"12个月前或已移出异常，避免误杀已修复客户"), "12 个月前事项或已移出的异常记录"),
+    (re.compile(r"严拦当前红线，保护历史已修复(?:优质客户|企业)不误杀"), "分别记录当前和历史事项"),
+    (re.compile(r"保护性保留，避免误杀已恢复稳健经营的优质企业"), "历史事项单列，复查结案或移出凭证"),
+    (re.compile(r"近期高风险事项 vs 历史已结|当前红线 vs 历史已结"), "当前与历史事项"),
+    (re.compile(r"重点客户风险时效双轨分层核验"), "重点客户风险核查"),
+    (re.compile(r"风险时效双轨分层|风险双轨核验"), "近期与历史风险核查"),
+    (re.compile(r"双轨风控净筛"), "风险记录核查"),
+    (re.compile(r"严格隔离当前失信、限高、仍在列经营异常与近12月新增被执行等坏账红线，同时避免因早年已移出经营异常或历史已结案件误杀已恢复稳健经营的高价值客户。"), "优先核查当前失信、限制高消费、仍在列经营异常和近 12 个月新增执行记录。已结案或已移出记录另列，逐项复核最新状态。"),
 )
 
 

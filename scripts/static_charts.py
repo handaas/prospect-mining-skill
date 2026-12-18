@@ -477,6 +477,8 @@ def _render_svg_batch(
         raise RuntimeError("静态图表渲染返回了无法解析的结果。") from exc
     if not isinstance(svgs, list) or len(svgs) != len(jobs) or not all(isinstance(s, str) and "<svg" in s for s in svgs):
         raise RuntimeError("静态图表渲染结果不完整或为空，禁止输出空白图表。")
+    from chart_evidence import describe_svg
+    svgs = [describe_svg(svg, job["spec"]) for svg, job in zip(svgs, jobs)]
     return svgs, china_json_safe
 
 

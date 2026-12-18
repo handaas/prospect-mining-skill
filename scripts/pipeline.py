@@ -26,15 +26,17 @@ from ai_judgments import (
     verify_executive_brief,
     verify_web_intel,
 )
-from common import CHINA_GEO_PATH, ROUTES, SkillError, digest, format_filter_group
+from common import CHINA_GEO_PATH, RISK_TIER_LABELS, ROUTES, SkillError, digest, format_filter_group
 from filter_compiler import compile_strategies
 from mcp_client import ProspectMCPClient
 from profile_bridge import build_exclusion_index, normalize_company_name, normalize_credit_code
 from prospect_task.ledger import BillingUnknownLockError, BudgetExceededError, LedgerMismatchError, QueryLedger
+from risk_time_split import analyze_risk_bundle_dual
 
 _DISTRIBUTOR_HINTS = ("贸易", "商贸", "经销", "代理", "供应链管理", "进出口", "商行", "百货", "批发")
 _FACTORY_HINTS = ("制造", "工业", "装备", "精密", "电子", "材料", "新能源", "智能", "医药", "生物", "科技", "自动化")
 _BAD_STATUS_HINTS = ("注销", "吊销", "迁出", "停业", "清算")
+_DEDICATED_SOURCING_CHANNELS = frozenset({"search_factories", "search_channels", "search_exhibitors"})
 ASYNC_EXPORT_THRESHOLD = 1000
 _TERMINAL_FAIL_TOKENS = ("FAIL", "ERROR", "CANCEL", "失败", "异常", "取消")
 
@@ -197,6 +199,86 @@ def _candidate_dedup_key(name: str, credit: str, nid: str) -> str:
     return f"nm:{normalize_company_name(name)}"
 
 
+def _evaluate_candidate_dual_risk(
+    litigation_raw: dict[str, Any] | None = None,
+    anomalies_raw: dict[str, Any] | None = None,
+    *,
+    months: int = 12,
+) -> dict[str, Any]:
+    """Stratify Current/Recent-12m active risks vs Historical resolved risks via risk_time_split.
+
+    Only Current red-line risks (当前失信/限高/仍在列经营异常/近12月新增被执行) trigger bad-debt exclusion;
+    historical-only resolved risks (已移出经营异常 / 12个月前已结记录) are preserved without false exclusion.
+    """
+    lit = litigation_raw if isinstance(litigation_raw, dict) else {}
+    anom = anomalies_raw if isinstance(anomalies_raw, dict) else {}
+    dual = analyze_risk_bundle_dual(litigation_profile=lit, anomalies=anom, months=months)
+
+    dims = dual.get("dimensions") or {}
+    active_anom = int((dims.get("anomalies") or {}).get("active_in_list") or 0)
+    ed_cnt = int(lit.get("edTotal") or lit.get("dishonestCount") or 0)
+    lim_cnt = int(lit.get("limitedTotal") or lit.get("limitHighCount") or 0)
+    cur_enf = int((dims.get("enforcement") or {}).get("current") or 0)
+
+    redline_reasons: list[str] = []
+    if ed_cnt > 0:
+        redline_reasons.append(f"当前失信被执行人 {ed_cnt} 条")
+    if lim_cnt > 0:
+        redline_reasons.append(f"当前限制高消费 {lim_cnt} 条")
+    if active_anom > 0:
+        redline_reasons.append(f"当前仍在列经营异常 {active_anom} 条")
+    if cur_enf > 0:
+        redline_reasons.append(f"近12个月新增被执行人 {cur_enf} 条")
+
+    if redline_reasons:
+        risk_tier = "redline_excluded"
+    elif int(dual.get("current_count") or 0) > 0:
+        risk_tier = "current_watch"
+    elif int(dual.get("historical_count") or 0) > 0:
+        risk_tier = "historical_only"
+    else:
+        risk_tier = "clean"
+
+    cur_items = list(dual.get("current_items") or [])
+    hist_items = list(dual.get("historical_items") or [])
+    cur_summary = "；".join(str(x.get("label") or "") for x in cur_items[:4] if x.get("label")) or "当前存续及近12个月未检出新增实质风险"
+    hist_summary = "；".join(str(x.get("label") or "") for x in hist_items[:4] if x.get("label")) or "未检出12个月前历史风险记录"
+
+    return {
+        "risk_checked": True,
+        "risk_tier": risk_tier,
+        "risk_tier_cn": RISK_TIER_LABELS.get(risk_tier, risk_tier),
+        "cutoff_date": dual.get("cutoff_date") or "",
+        "months": int(dual.get("months") or months),
+        "verdict": dual.get("verdict") or "",
+        "current_count": len(cur_items),
+        "historical_count": len(hist_items),
+        "current_items": cur_items,
+        "historical_items": hist_items,
+        "dimensions": dims,
+        "active_anomaly_count": active_anom,
+        "current_severe_litigation_count": ed_cnt + lim_cnt + cur_enf,
+        "redline_reasons": redline_reasons,
+        "current_summary": cur_summary,
+        "historical_summary": hist_summary,
+    }
+
+
+def _apply_risk_watchout_prefix(watchouts: str, dual: dict[str, Any] | None) -> str:
+    if not isinstance(dual, dict) or not dual.get("risk_checked"):
+        return watchouts
+    rt = str(dual.get("risk_tier") or "")
+    if rt == "current_watch":
+        prefix = f"【当前/近12月一般涉诉关注】{dual.get('current_summary', '-')}"
+        if int(dual.get("historical_count") or 0) > 0:
+            prefix += f"（另存12月前历史记录 {dual['historical_count']} 项，已区分）"
+        return f"{prefix}；{watchouts}" if watchouts and watchouts != "-" else prefix
+    if rt == "historical_only":
+        prefix = f"【当前清洁·仅存历史已结记录】{dual.get('historical_summary', '-')}（已移出/超12月窗口，正常保留未误杀）"
+        return f"{prefix}；{watchouts}" if watchouts and watchouts != "-" else prefix
+    return watchouts
+
+
 def _rule_classify_candidate(cand: dict[str, Any], brief: dict[str, Any]) -> dict[str, Any]:
     """Deterministic structural fallback when host-LLM semantic review is still pending."""
     name = cand.get("name") or ""
@@ -208,6 +290,8 @@ def _rule_classify_candidate(cand: dict[str, Any], brief: dict[str, Any]) -> dic
     matched_groups_cn = [format_filter_group(g) for g in matched_groups]
     channel_types = cand.get("channel_types") or []
     biz_kws = [str(k) for k in ((brief.get("include_signals") or {}).get("business_keywords") or [])]
+    target_roles = set(brief.get("target_roles") or ["target_end_user"])
+    dual_risk = cand.get("risk_dual_track") if isinstance(cand.get("risk_dual_track"), dict) else None
 
     if cand.get("hit_negative_diff_group"):
         return {
@@ -217,7 +301,7 @@ def _rule_classify_candidate(cand: dict[str, Any], brief: dict[str, Any]) -> dic
             "tier_cn": MATCH_TIERS["C"],
             "priority": "P3",
             "priority_cn": PRIORITY_LEVELS["P3"],
-            "ai_business_summary": "【多高筛差集隔离/待AI复核】命中疑似同行/竞品差集排噪组。",
+            "ai_business_summary": "【多维差集隔离】命中疑似同行/竞品差集排噪特征。",
             "match_reason": f"正向命中：{'、'.join(matched_groups_cn) or '-'}；同时命中差集排噪组，已隔离防止误触同行。",
             "scenario_pain_fit": "疑似提供同类方案或同赛道设备，暂不作为终端直客推进。",
             "target_department": "生态合作/战略部（仅需评估伙伴关系时）",
@@ -231,10 +315,35 @@ def _rule_classify_candidate(cand: dict[str, Any], brief: dict[str, Any]) -> dic
     haystack = " ".join([name, scope, " ".join(tags), " ".join(cand.get("evidence_snippets") or [])])
     matched_kws = [kw for kw in biz_kws if kw and kw in haystack]
 
-    is_distributor = bool(channel_types) or (
+    is_from_channel_sourcing = "search_channels" in matched_groups
+    is_distributor = bool(channel_types) or is_from_channel_sourcing or (
         any(h in name for h in _DISTRIBUTOR_HINTS) and not any(h in name for h in _FACTORY_HINTS)
     )
     if is_distributor:
+        if "channel_distributor" in target_roles:
+            group_hits_c = len(matched_groups)
+            c_tier = "A" if group_hits_c >= 2 else "B"
+            c_prio = "P1" if group_hits_c >= 2 else "P2"
+            base_watch = "属渠道经销/代理合作对象，首通建议确认授权区域、现有合作品牌与经销返点模式。"
+            return {
+                "commercial_role": "channel_distributor",
+                "commercial_role_cn": COMMERCIAL_ROLES["channel_distributor"],
+                "tier": c_tier,
+                "tier_cn": MATCH_TIERS[c_tier],
+                "priority": c_prio,
+                "priority_cn": PRIORITY_LEVELS[c_prio],
+                "ai_business_summary": f"【渠道定向召回】主营涵盖{'、'.join((tags or matched_kws)[:4]) or '目标品类经销代理'}，具备区域分销合作潜力。",
+                "match_reason": f"命中信号维度：{'、'.join(matched_groups_cn or channels) or '-'}；符合本次定向拓展的区域渠道/经销代理画像。",
+                "scenario_pain_fit": "适合纳入区域代理/经销合作或供应链协同渠道拓展队列。",
+                "target_department": "渠道合作部 / 招商经理 / 采购负责人",
+                "active_signals_summary": "；".join((cand.get("evidence_snippets") or [])[:2]) or ("、".join(matched_groups_cn) or "-"),
+                "watchouts": _apply_risk_watchout_prefix(base_watch, dual_risk),
+                "first_call_questions": [
+                    "核实贵司当前重点覆盖的终端客户区域、主营代理品类及经销合作准入标准？",
+                ],
+                "evidence_fields": sorted(cand.get("available_evidence_fields") or ["name"])[:4],
+                "reviewed_by": "structural_rule_fallback",
+            }
         return {
             "commercial_role": "channel_distributor",
             "commercial_role_cn": COMMERCIAL_ROLES["channel_distributor"],
@@ -242,7 +351,7 @@ def _rule_classify_candidate(cand: dict[str, Any], brief: dict[str, Any]) -> dic
             "tier_cn": MATCH_TIERS["C"],
             "priority": "P3",
             "priority_cn": PRIORITY_LEVELS["P3"],
-            "ai_business_summary": "【规则初筛/待AI复核】名称或渠道记录显示偏向经销/贸易流通属性。",
+            "ai_business_summary": "【角色初筛隔离】名称或渠道记录显示偏向经销/贸易流通属性。",
             "match_reason": f"命中条件组：{'、'.join(matched_groups_cn or channels) or '-'}；检测到贸易/渠道特征，隔离至渠道池供复核。",
             "scenario_pain_fit": "偏向经销代理或贸易分销，非终端自用工厂。",
             "target_department": "渠道/招商合作部门",
@@ -392,10 +501,10 @@ def _rule_classify_candidate(cand: dict[str, Any], brief: dict[str, Any]) -> dic
             f"命中高筛组({group_hits}组)：{'、'.join(matched_groups_cn) or '、'.join(channels) or '-'}；"
             f"资质：{'、'.join(quals) or '常规企业'}；命中词：{'、'.join(matched_kws[:4]) or '-'}。"
         ),
-        "scenario_pain_fit": f"经营证据命中「{'、'.join(matched_kws[:3]) or '目标行业场景'}」，待AI复核与首通确认具体业务切入点。",
+        "scenario_pain_fit": f"经营证据命中「{'、'.join(matched_kws[:3]) or '目标行业场景'}」，建议结合首通核实具体业务切入点。",
         "target_department": default_dept,
         "active_signals_summary": "；".join((cand.get("evidence_snippets") or [])[:2]) or "-",
-        "watchouts": "当前为结构化规则初筛结果，建议补充 AI 语义复核或首通核实具体业务边界。",
+        "watchouts": _apply_risk_watchout_prefix("当前为结构化商机初筛结果，建议首通核实具体产线规模与采购周期。", dual_risk),
         "first_call_questions": [
             f"核实贵司当前在{'、'.join(matched_kws[:2]) or '核心业务产线'}环节的现有方案与选型标准。",
             "确认负责采购或技术评估的对应部门与年度规划节奏。",
@@ -423,6 +532,8 @@ def _finalize_candidate_records(
     export_mode: str = "sampled",
     async_export_tasks: list[dict[str, Any]] | None = None,
     tag_group_stats: list[dict[str, Any]] | None = None,
+    tam_funnel: list[dict[str, Any]] | None = None,
+    sourcing_channel_stats: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Deduplicate, score multi-filter intersections, exclude, run AI/Web gates, and classify 4 buckets."""
     excl_index = build_exclusion_index(list(brief.get("exclusions") or []))
@@ -430,6 +541,7 @@ def _finalize_candidate_records(
     mf_plan = strategy_bundle.get("multi_filter_plan") or {}
     composite_mode = str(mf_plan.get("composite_mode") or "weighted_overlap")
     min_group_hits = int(mf_plan.get("min_group_hits") or 2)
+    target_roles = set(brief.get("target_roles") or ["target_end_user"])
 
     # 1. Deduplicate and aggregate multi-filter hits & weights
     merged: dict[str, dict[str, Any]] = {}
@@ -471,6 +583,8 @@ def _finalize_candidate_records(
                 existing["socialCreditCode"] = credit
             if not existing["nameId"] and nid:
                 existing["nameId"] = nid
+            if not existing.get("risk_dual_track") and isinstance(item.get("risk_dual_track"), dict):
+                existing["risk_dual_track"] = item["risk_dual_track"]
             duplicate_records.append({
                 "name": name or existing["name"],
                 "socialCreditCode": credit or existing["socialCreditCode"] or "-",
@@ -511,6 +625,7 @@ def _finalize_candidate_records(
             "is_anomaly": bool(item.get("is_anomaly")),
             "anomaly_count": int(item.get("anomaly_count") or 0),
             "litigation_severe_count": int(item.get("litigation_severe_count") or 0),
+            "risk_dual_track": item.get("risk_dual_track") if isinstance(item.get("risk_dual_track"), dict) else None,
             "homepage": str(item.get("homepage") or "-"),
             "office_address": str(item.get("office_address") or "-"),
             "enrichment_level": str(item.get("enrichment_level") or ("recall_only" if not synthetic_demo and not item.get("business_scope") and not item.get("socialCreditCode") else "standard")),
@@ -562,17 +677,36 @@ def _finalize_candidate_records(
             })
             continue
 
-        if cand["is_anomaly"] or cand["anomaly_count"] > 0 or cand["litigation_severe_count"] > 0:
+        if not cand["name"]:
+            # Un-hydrated nameId-only exhibitor record: never leak blank-name shells into deliverables
+            continue
+
+        dual_risk = cand.get("risk_dual_track") if isinstance(cand.get("risk_dual_track"), dict) else None
+        if dual_risk and dual_risk.get("risk_checked"):
+            if dual_risk.get("risk_tier") == "redline_excluded":
+                cand["bucket"] = "excluded"
+                rl_reasons = list(dual_risk.get("redline_reasons") or [])
+                reason_txt = "；".join(rl_reasons) or str(dual_risk.get("current_summary") or "存在当前高危红线风险")
+                if int(dual_risk.get("historical_count") or 0) > 0:
+                    reason_txt += f"（另存12月前历史记录 {dual_risk['historical_count']} 项，已独立区分）"
+                excluded_records.append({
+                    "name": cand["name"],
+                    "socialCreditCode": cand["socialCreditCode"] or "-",
+                    "exclude_category": "当前高危风险剔除（近12月/在列红线）",
+                    "exclude_reason": reason_txt,
+                })
+                continue
+        elif cand["is_anomaly"] or cand["anomaly_count"] > 0 or cand["litigation_severe_count"] > 0:
             cand["bucket"] = "excluded"
             reasons = []
             if cand["is_anomaly"] or cand["anomaly_count"] > 0:
-                reasons.append(f"存在经营异常({cand['anomaly_count'] or 1}条)")
+                reasons.append(f"存在当前经营异常({cand['anomaly_count'] or 1}条)")
             if cand["litigation_severe_count"] > 0:
-                reasons.append(f"存在失信/限高/被执行风险({cand['litigation_severe_count']}条)")
+                reasons.append(f"存在失信/限高/近12月被执行风险({cand['litigation_severe_count']}条)")
             excluded_records.append({
                 "name": cand["name"],
                 "socialCreditCode": cand["socialCreditCode"] or "-",
-                "exclude_category": "合规与经营风险剔除",
+                "exclude_category": "当前高危风险剔除（近12月/在列红线）",
                 "exclude_reason": "；".join(reasons),
             })
             continue
@@ -666,7 +800,14 @@ def _finalize_candidate_records(
                 "exclude_category": "语义复核排除（不相关/空壳）",
                 "exclude_reason": judgment["match_reason"],
             })
-        elif judgment["tier"] == "C" or judgment["commercial_role"] in ("channel_distributor", "competitor_peer"):
+        elif (
+            judgment["tier"] == "C"
+            or judgment["commercial_role"] == "competitor_peer"
+            or (
+                judgment["commercial_role"] == "channel_distributor"
+                and "channel_distributor" not in target_roles
+            )
+        ):
             cand["bucket"] = "isolated"
             isolated_peers_channels.append(cand)
         elif judgment["tier"] == "A":
@@ -730,6 +871,74 @@ def _finalize_candidate_records(
         if c.get("enrichment_level") == "recall_only"
     )
 
+    # Aggregate Current vs Historical dual-track risk stratification across all candidates
+    risk_cutoff = ""
+    risk_checked_cnt = 0
+    risk_redline_cnt = 0
+    risk_watch_cnt = 0
+    risk_hist_only_cnt = 0
+    risk_clean_cnt = 0
+    risk_unchecked_cnt = 0
+    cur_items_total = 0
+    hist_items_total = 0
+    risk_audit_rows: list[dict[str, Any]] = []
+    for c in ordered_merged:
+        if not c.get("name"):
+            continue
+        dr = c.get("risk_dual_track") if isinstance(c.get("risk_dual_track"), dict) else None
+        if dr and dr.get("risk_checked"):
+            risk_checked_cnt += 1
+            if not risk_cutoff and dr.get("cutoff_date"):
+                risk_cutoff = str(dr["cutoff_date"])
+            rt = str(dr.get("risk_tier") or "clean")
+            c_cnt = int(dr.get("current_count") or 0)
+            h_cnt = int(dr.get("historical_count") or 0)
+            cur_items_total += c_cnt
+            hist_items_total += h_cnt
+            if rt == "redline_excluded":
+                risk_redline_cnt += 1
+                action_cn = "已拦截剔除（防坏账）"
+            elif rt == "current_watch":
+                risk_watch_cnt += 1
+                action_cn = "保留跟进 · 标注当前关注"
+            elif rt == "historical_only":
+                risk_hist_only_cnt += 1
+                action_cn = "保留未误杀（历史已修复）"
+            else:
+                risk_clean_cnt += 1
+                action_cn = "低风险清洁"
+            if rt in ("redline_excluded", "current_watch", "historical_only"):
+                risk_audit_rows.append({
+                    "candidate_id": c["candidate_id"],
+                    "name": c["name"],
+                    "risk_tier": rt,
+                    "risk_tier_cn": dr.get("risk_tier_cn") or RISK_TIER_LABELS.get(rt, rt),
+                    "current_count": c_cnt,
+                    "historical_count": h_cnt,
+                    "current_summary": dr.get("current_summary") or "-",
+                    "historical_summary": dr.get("historical_summary") or "-",
+                    "disposition": action_cn,
+                })
+        else:
+            risk_unchecked_cnt += 1
+
+    risk_stratification_summary = {
+        "cutoff_date": risk_cutoff,
+        "checked_count": risk_checked_cnt,
+        "redline_excluded_count": risk_redline_cnt,
+        "current_watch_count": risk_watch_cnt,
+        "historical_only_preserved_count": risk_hist_only_cnt,
+        "clean_count": risk_clean_cnt,
+        "unchecked_count": risk_unchecked_cnt,
+        "current_risk_items_total": cur_items_total,
+        "historical_risk_items_total": hist_items_total,
+        "audit_rows": risk_audit_rows[:30],
+    }
+
+    export_summaries = [
+        {key: task[key] for key in ("group_id", "label", "task_id", "status", "parsed_count") if key in task}
+        for task in async_export_tasks or []
+    ]
     funnel = {
         "pool_total": pool_total,
         "raw_fetched": raw_fetched,
@@ -746,7 +955,9 @@ def _finalize_candidate_records(
         "enriched_count": enriched_count,
         "filter_tagged_count": filter_tagged_count,
         "recall_only_count": recall_only_count,
-        "async_export_tasks": async_export_tasks or [],
+        "async_export_tasks": export_summaries,
+        "risk_redline_excluded_count": risk_redline_cnt,
+        "risk_historical_only_preserved_count": risk_hist_only_cnt,
     }
 
     review_pack = export_ai_review_pack(active_candidates, source_sha256=source_sha256, targeting_brief=brief)
@@ -766,6 +977,9 @@ def _finalize_candidate_records(
         "targeting_brief": brief,
         "strategy_bundle": strategy_bundle,
         "multi_filter_stats": group_stats or [],
+        "tam_funnel": tam_funnel or [],
+        "sourcing_channel_stats": sourcing_channel_stats or [],
+        "risk_stratification_summary": risk_stratification_summary,
         "executive_brief": verified_exec,
         "funnel": funnel,
         "distributions": {
@@ -789,7 +1003,7 @@ def _finalize_candidate_records(
         "ai_review_pack": review_pack,
         "ledger_stats": ledger_stats or {"total_dispatched": 0, "max_calls": 0},
         "products_called": products_called or [],
-        "async_export_tasks": async_export_tasks or [],
+        "async_export_tasks": export_summaries,
         "tag_filter_stats": tag_group_stats or [],
     }
 
@@ -850,9 +1064,10 @@ def run_dry_run_pipeline(
             "has_factory_evidence": True,
             "has_bidding_evidence": True,
             "has_recruitment_evidence": True,
+            "risk_dual_track": _evaluate_candidate_dual_risk({}, {"anomalyList": []}),
             "homepage": "https://demo-huachuang.example",
             "office_address": f"{p0}{c0}高新科技产业园A栋",
-            "available_evidence_fields": {"name", "business_scope", "business_tags", "qualifications", "recall_channels", "matched_filter_groups", "evidence_snippets"},
+            "available_evidence_fields": {"name", "business_scope", "business_tags", "qualifications", "recall_channels", "matched_filter_groups", "evidence_snippets", "risk_dual_track"},
         },
         {
             "name": f"示例企业·精工{kw1}精密制造股份有限公司",
@@ -872,16 +1087,20 @@ def run_dry_run_pipeline(
             "recall_channels": ["核心行业与主营业务组", "历史招标采购甲方组"],
             "matched_filter_groups": ["G1_core_scene", "G2_bidding_buyer"],
             "composite_score": 4.5,
-            "evidence_snippets": [f"多高筛交叉命中 2 组：核心业务场景 + 招标采购甲方记录"],
+            "evidence_snippets": [f"多高筛交叉命中 2 组：核心业务场景 + 招标采购甲方记录", "风险时效核验：2019年历史经营异常已移出，当前清洁未误杀"],
             "evidence_details": [
                 {"source_channel": "历史招标采购甲方", "evidence_type": "历史公开招标甲方", "evidence_text": f"2026年发布{kw0}产线改造招标公告（招标单位）", "observed_date": "2026-09-15"},
             ],
             "has_factory_evidence": True,
             "has_bidding_evidence": True,
             "has_recruitment_evidence": False,
+            "risk_dual_track": _evaluate_candidate_dual_risk(
+                {"edTotal": 0, "limitedTotal": 0, "enforcementTotal": 0, "jdList": [{"jdPublishDate": "2021-05-10", "jdCaseNumber": "(2021)苏05民初101号"}]},
+                {"anomalyList": [{"createDate": "2019-07-05", "removeDate": "2019-07-22", "createReason": "未按期公示年报", "removeReason": "补报年报已移出"}]},
+            ),
             "homepage": "https://demo-jinggong.example",
             "office_address": f"{p1}{c1}工业园区星湖街88号",
-            "available_evidence_fields": {"name", "business_scope", "business_tags", "qualifications", "recall_channels", "matched_filter_groups", "evidence_snippets"},
+            "available_evidence_fields": {"name", "business_scope", "business_tags", "qualifications", "recall_channels", "matched_filter_groups", "evidence_snippets", "risk_dual_track"},
         },
         {
             "name": f"示例企业·启明{kw0}科技有限公司",
@@ -957,7 +1176,11 @@ def run_dry_run_pipeline(
             "composite_score": 2.0,
             "is_anomaly": True,
             "anomaly_count": 2,
-            "available_evidence_fields": {"name", "is_anomaly"},
+            "risk_dual_track": _evaluate_candidate_dual_risk(
+                {"edTotal": 1, "limitedTotal": 0, "enforcementTotal": 1},
+                {"anomalyList": [{"createDate": "2026-03-10", "removeDate": "", "createReason": "通过登记的住所或者经营场所无法联系"}]},
+            ),
+            "available_evidence_fields": {"name", "is_anomaly", "risk_dual_track"},
         },
     ]
 
@@ -971,6 +1194,17 @@ def run_dry_run_pipeline(
             "fetched": 5 if g["group_id"] == "G1_core_scene" else 2,
         }
         for g in strategy_bundle["multi_filter_plan"]["groups"]
+    ]
+    demo_tam_funnel = [
+        {
+            "stage_id": q["stage_id"],
+            "label": q["label"],
+            "tier_tag": q["tier_tag"],
+            "total": 128000 if idx == 0 else (36000 if idx == 1 else 6400),
+            "rationale": q["rationale"],
+            "params": q["params"],
+        }
+        for idx, q in enumerate(strategy_bundle.get("tam_funnel_queries") or [])
     ]
 
     return _finalize_candidate_records(
@@ -986,6 +1220,7 @@ def run_dry_run_pipeline(
         ledger_stats={"total_dispatched": 0, "max_calls": 400},
         products_called=["dry_run_synthetic_sample"],
         synthetic_demo=True,
+        tam_funnel=demo_tam_funnel,
     )
 
 
@@ -1606,6 +1841,247 @@ def _apply_tag_to_item(
                 item["reg_capital_num"] = float(cap_num_wan)
 
 
+async def _run_tam_funnel_sizing(
+    client: ProspectMCPClient,
+    ledger: QueryLedger,
+    strategy_bundle: dict[str, Any],
+    products_called: set[str],
+    billing_unknown_events: list[dict[str, str]],
+) -> tuple[list[dict[str, Any]], bool]:
+    """Execute instant (<0.5s, zero-export) TAM/SAM funnel sizing via simple_filter_count (69034296)."""
+    tam_queries = list(strategy_bundle.get("tam_funnel_queries") or [])
+    steps: list[dict[str, Any]] = []
+    budget_capped = False
+    for q in tam_queries:
+        try:
+            data, from_cache = await ledger.execute(q["tool_name"], q["params"], client.call)
+        except LedgerMismatchError:
+            raise
+        except BillingUnknownLockError:
+            billing_unknown_events.append({"stage": "tam_sizing", "target": q["stage_id"], "tool": q["tool_name"]})
+            continue
+        except BudgetExceededError:
+            budget_capped = True
+            break
+        except Exception:
+            continue
+        raw_tot = data.get("total") if isinstance(data, dict) else None
+        if isinstance(raw_tot, int) or (isinstance(raw_tot, str) and raw_tot.isdigit()):
+            products_called.add("690342962e32082a0cfd003a")
+            steps.append({
+                "stage_id": q["stage_id"],
+                "label": q["label"],
+                "tier_tag": q["tier_tag"],
+                "total": int(raw_tot),
+                "rationale": q["rationale"],
+                "params": q["params"],
+                "from_cache": from_cache,
+            })
+    return steps, budget_capped
+
+
+async def _run_dedicated_sourcing_queries(
+    client: ProspectMCPClient,
+    ledger: QueryLedger,
+    strategy_bundle: dict[str, Any],
+    products_called: set[str],
+    billing_unknown_events: list[dict[str, str]],
+    *,
+    today_str: str,
+    preview_only: bool = False,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], bool]:
+    """Execute dedicated Factories, Channels/Distributors, and Exhibitors sourcing queries."""
+    dedicated = list(strategy_bundle.get("dedicated_sourcing_queries") or [])
+    channel_stats: list[dict[str, Any]] = []
+    candidates: list[dict[str, Any]] = []
+    budget_capped = False
+
+    for sq in dedicated:
+        if budget_capped:
+            break
+        tool = sq["tool_name"]
+        params = dict(sq["params"])
+        if preview_only:
+            params["pageSize"] = min(int(params.get("pageSize") or 10), 10)
+        used_params = params
+        try:
+            data, from_cache = await ledger.execute(tool, params, client.call)
+            products_called.add(ROUTES_BY_TOOL(tool))
+        except LedgerMismatchError:
+            raise
+        except BillingUnknownLockError:
+            billing_unknown_events.append({"stage": "dedicated_sourcing", "target": sq["channel"], "tool": tool})
+            continue
+        except BudgetExceededError:
+            budget_capped = True
+            break
+        except Exception:
+            continue
+
+        rows = data.get("resultList") if isinstance(data, dict) and isinstance(data.get("resultList"), list) else []
+        raw_tot = data.get("total") if isinstance(data, dict) else None
+
+        # Graceful fallback for search_exhibitors when fairIndustries enum returned 0
+        if not rows and sq.get("fallback_params") and not budget_capped:
+            fb_params = dict(sq["fallback_params"])
+            if preview_only:
+                fb_params["pageSize"] = min(int(fb_params.get("pageSize") or 10), 10)
+            try:
+                fb_data, fb_cache = await ledger.execute(tool, fb_params, client.call)
+                fb_rows = fb_data.get("resultList") if isinstance(fb_data, dict) and isinstance(fb_data.get("resultList"), list) else []
+                if fb_rows:
+                    rows = fb_rows
+                    raw_tot = fb_data.get("total")
+                    used_params = fb_params
+                    from_cache = fb_cache
+            except LedgerMismatchError:
+                raise
+            except BudgetExceededError:
+                budget_capped = True
+            except Exception:
+                pass
+
+        tot_int = int(raw_tot) if isinstance(raw_tot, int) or (isinstance(raw_tot, str) and raw_tot.isdigit()) else len(rows)
+
+        # Single-region hint from 2D address param
+        hint_prov, hint_city = "-", "-"
+        addr_param = used_params.get("address")
+        if isinstance(addr_param, list) and len(addr_param) == 1 and isinstance(addr_param[0], list) and addr_param[0]:
+            hint_prov = str(addr_param[0][0])
+            if len(addr_param[0]) >= 2:
+                hint_city = str(addr_param[0][1])
+
+        samples_out: list[dict[str, Any]] = []
+        channel_code = sq["channel"]
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            cname = str(row.get("name") or (row.get("enterpriseInfo") or {}).get("name") or "").strip()
+            nid = str(row.get("nameId") or row.get("_id") or row.get("enterpriseId") or "").strip()
+            if not (cname or nid):
+                continue
+
+            if channel_code == "search_factories":
+                prods = [str(p).strip() for p in (row.get("mainProducts") or []) if str(p).strip()]
+                cap_disp, cap_num = _fmt_capital(row.get("regCapital"))
+                snip = f"实体生产工厂主营产品：{'、'.join(prods[:6])}" if prods else sq["purpose"]
+                samples_out.append({"name": cname, "nameId": nid, "mainProducts": prods[:5], "regCapital": cap_disp})
+                if not preview_only:
+                    candidates.append({
+                        "name": cname,
+                        "nameId": nid,
+                        "province": hint_prov,
+                        "city": hint_city,
+                        "found_time": str(row.get("foundTime") or "-"),
+                        "reg_capital_display": cap_disp,
+                        "reg_capital_num": cap_num,
+                        "business_tags": prods[:8],
+                        "has_factory_evidence": True,
+                        "recall_channels": [sq["label"]],
+                        "matched_filter_groups": [channel_code],
+                        "composite_score": float(sq.get("weight") or 2.2),
+                        "evidence_snippets": [snip],
+                        "evidence_details": [
+                            {
+                                "source_channel": sq["label"],
+                                "evidence_type": "实体工厂主营产品",
+                                "evidence_text": snip,
+                                "observed_date": today_str,
+                            }
+                        ],
+                        "available_evidence_fields": {"name", "recall_channels", "matched_filter_groups", "business_tags", "factory_info"},
+                    })
+            elif channel_code == "search_channels":
+                prods = [str(p).strip() for p in (row.get("mainProducts") or []) if str(p).strip()]
+                tnames = [str(t).strip() for t in (row.get("tagNames") or []) if str(t).strip()]
+                cap_disp, cap_num = _fmt_capital(row.get("regCapital"))
+                snip = f"渠道经销品类：{'、'.join(prods[:6])}" if prods else sq["purpose"]
+                samples_out.append({"name": cname, "nameId": nid, "mainProducts": prods[:5], "regCapital": cap_disp})
+                if not preview_only:
+                    candidates.append({
+                        "name": cname,
+                        "nameId": nid,
+                        "province": hint_prov,
+                        "city": hint_city,
+                        "found_time": str(row.get("foundTime") or "-"),
+                        "reg_capital_display": cap_disp,
+                        "reg_capital_num": cap_num,
+                        "business_tags": list(dict.fromkeys([*prods[:6], *tnames[:4]])),
+                        "channel_types": tnames or ["渠道经销代理"],
+                        "recall_channels": [sq["label"]],
+                        "matched_filter_groups": [channel_code],
+                        "composite_score": float(sq.get("weight") or 1.8),
+                        "evidence_snippets": [snip],
+                        "evidence_details": [
+                            {
+                                "source_channel": sq["label"],
+                                "evidence_type": "渠道代理经销",
+                                "evidence_text": snip,
+                                "observed_date": today_str,
+                            }
+                        ],
+                        "available_evidence_fields": {"name", "recall_channels", "matched_filter_groups", "business_tags", "channel_types"},
+                    })
+            elif channel_code == "search_exhibitors":
+                fair_cnt = int(row.get("fairCount") or 0)
+                latest_fair = row.get("latestFair") if isinstance(row.get("latestFair"), dict) else {}
+                latest_dt = str(row.get("latestFairBeginTime") or latest_fair.get("fairBeginTime") or row.get("fairBeginTime") or "").strip()
+                fair_name = str(row.get("fairName") or latest_fair.get("fairName") or "").strip()
+                parts = []
+                if fair_cnt > 0:
+                    parts.append(f"累计参展 {fair_cnt} 场")
+                if latest_dt:
+                    parts.append(f"最近参展 {latest_dt}")
+                if fair_name:
+                    parts.append(f"最近展会：{fair_name}")
+                snip = "行业活跃展商：" + ("，".join(parts) if parts else sq["purpose"])
+                samples_out.append({
+                    "name": cname or f"(待照面补全 nameId:{nid})",
+                    "nameId": nid,
+                    "fairCount": fair_cnt,
+                    "latestFairBeginTime": latest_dt or "-",
+                })
+                if not preview_only:
+                    # Slight frequency tie-breaker so high-activity exhibitors rank first for hydration
+                    ex_score = round(float(sq.get("weight") or 2.0) + min(0.45, fair_cnt / 200.0), 2)
+                    candidates.append({
+                        "name": cname,
+                        "nameId": nid,
+                        "province": str(row.get("province") or "-"),
+                        "city": str(row.get("city") or "-"),
+                        "found_time": str(row.get("foundTime") or "-"),
+                        "fair_count": fair_cnt,
+                        "needs_name_hydration": not bool(cname),
+                        "recall_channels": [sq["label"]],
+                        "matched_filter_groups": [channel_code],
+                        "composite_score": ex_score,
+                        "evidence_snippets": [snip],
+                        "evidence_details": [
+                            {
+                                "source_channel": sq["label"],
+                                "evidence_type": "行业活跃参展记录",
+                                "evidence_text": snip,
+                                "observed_date": latest_dt or today_str,
+                            }
+                        ],
+                        "available_evidence_fields": {"name", "recall_channels", "matched_filter_groups"},
+                    })
+
+        channel_stats.append({
+            "channel": channel_code,
+            "label": sq["label"],
+            "tool_name": tool,
+            "pool_total": tot_int,
+            "fetched": len(rows),
+            "purpose": sq["purpose"],
+            "params": used_params,
+            "from_cache": from_cache,
+            "samples": samples_out[:8],
+        })
+
+    return channel_stats, candidates, budget_capped
+
+
 async def run_live_preview(
     client: ProspectMCPClient,
     ledger: QueryLedger,
@@ -1616,13 +2092,25 @@ async def run_live_preview(
     min_group_hits: int = 2,
     preview_size: int = 20,
     multi_filter: bool = True,
+    enable_tam_sizing: bool = True,
 ) -> dict[str, Any]:
-    """Preview ALL enabled high-filter groups (1 call each) and return an action confirmation card."""
+    """Preview ALL enabled high-filter groups + instant TAM/SAM sizing + dedicated sourcing channels."""
     strategy_bundle = compile_strategies(
         brief, selected_tier=strategy_tier, composite_mode=composite_mode, min_group_hits=min_group_hits
     )
     mf_plan = strategy_bundle["multi_filter_plan"]
     groups = mf_plan["groups"] if multi_filter else mf_plan["groups"][:1]
+    today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    preview_products: set[str] = set()
+    preview_bu: list[dict[str, str]] = []
+
+    tam_funnel: list[dict[str, Any]] = []
+    if enable_tam_sizing:
+        tam_funnel, _ = await _run_tam_funnel_sizing(client, ledger, strategy_bundle, preview_products, preview_bu)
+
+    sourcing_previews, _, _ = await _run_dedicated_sourcing_queries(
+        client, ledger, strategy_bundle, preview_products, preview_bu, today_str=today_str, preview_only=True
+    )
 
     group_previews: list[dict[str, Any]] = []
     seen_in_groups: dict[str, set[str]] = {}
@@ -1679,10 +2167,10 @@ async def run_live_preview(
     elif multi_hit_samples:
         recommendation = (
             f"主组全库命中 {primary_total or '-'} 家，且首页交叉发现 {len(multi_hit_samples)} 家多高筛叠加主体。"
-            f"请确认是否微调条件，并选择是否全量导出生成区域分布地图与交付全量 Excel。"
+            f"请确认是否微调条件，并选择是否全量导出生成交互区域分布地图、Word 专报与结构化数据。"
         )
     elif isinstance(primary_total, int) and primary_total > 50000:
-        recommendation = f"主高筛组命中 {primary_total:,} 家偏宽泛，建议先收窄条件（若需全量导出，Skill 将自动创建异步导出任务）后再生成全量区域分布地图与 Excel。"
+        recommendation = f"主高筛组命中 {primary_total:,} 家偏宽泛，建议先收窄条件（若需全量导出将自动创建异步导出任务）后再生成区域分布地图与 Word 专报。"
 
     n_est = primary_total if isinstance(primary_total, int) and primary_total > 0 else 100
     will_async = isinstance(primary_total, int) and primary_total > ASYNC_EXPORT_THRESHOLD
@@ -1718,26 +2206,26 @@ async def run_live_preview(
         "inherited_tag_count": len(inherited_tags),
         "questions": [
             "1. 条件是否需要修改？（如调整目标区域、国标行业、企业规模人数、注册资本门槛或业务/排噪关键词）",
-            "2. 是否执行全量导出并生成『目标客户筛选与拓展清单 HTML + 全量 Excel 清单』？大名单推荐先用高筛条件组集合全池打标替代昂贵单企明细，请确认以下方案：",
+            "2. 是否执行全量导出并生成『离线交互区域分布看板 HTML + 机构级 Word 专报 + 结构化 JSON』？大名单推荐先用高筛条件组集合全池打标替代昂贵单企明细，请确认以下方案：",
         ],
         "delivery_options": [
             {
                 "option_id": "full_tiered",
-                "label": f"【推荐】全量 {n_est} 家导出上地图与 Excel{async_hint} + 高筛条件组全池打标（~{len(tag_groups)}组集合查询替代全池单企明细）+ Top {top_k} 深度补全与 AI/联网研判",
+                "label": f"【推荐】全量 {n_est} 家导出上地图与 Word 专报{async_hint} + 高筛条件组全池打标（~{len(tag_groups)}组集合查询替代全池单企明细）+ Top {top_k} 深度补全与重点客户核查",
                 "cli_flags": "--composite-mode anchor_weighted --export-all --tag-by-filter auto --enrich-top 50 --enrich-depth standard --no-aux-channels",
                 "estimated_calls": recall_calls + tag_calls_est + top_k * 4,
                 "recommended": True,
             },
             {
                 "option_id": "full_filter_tag_only",
-                "label": f"【超大名单极致省钱】全量 {n_est} 家导出上地图与 Excel{async_hint} + 纯高筛条件组集合全池打标（0 次单企明细调用，仍可完成大屏 7 维筛选与 Excel 分类交付）",
+                "label": f"【超大名单极致省钱】全量 {n_est} 家导出上地图与 Word 专报{async_hint} + 纯高筛条件组集合全池打标（0 次单企明细调用，仍可完成大屏 7 维筛选与分层交付）",
                 "cli_flags": "--composite-mode anchor_weighted --export-all --tag-by-filter always --enrich-top 0 --enrich-depth none --no-aux-channels",
                 "estimated_calls": recall_calls + tag_calls_est,
                 "recommended": False,
             },
             {
                 "option_id": "full_base_only",
-                "label": f"全量 {n_est} 家导出上地图与 Excel{async_hint} + 全量工商照面精准落点（base_only，按企计费，适合中小体量）",
+                "label": f"全量 {n_est} 家导出上地图与 Word 专报{async_hint} + 全量工商照面精准落点（按企计费，适合中小体量）",
                 "cli_flags": "--composite-mode anchor_weighted --export-all --tag-by-filter auto --enrich-depth base_only --enrich-top -1 --no-aux-channels",
                 "estimated_calls": recall_calls + min(n_est, 2000),
                 "recommended": False,
@@ -1757,6 +2245,8 @@ async def run_live_preview(
         "strategy_tier": strategy_tier,
         "composite_mode": composite_mode,
         "pool_total": primary_total,
+        "tam_funnel": tam_funnel,
+        "sourcing_channel_previews": sourcing_previews,
         "group_count": len(group_previews),
         "groups": group_previews,
         "multi_hit_preview_count": len(multi_hit_samples),
@@ -1783,11 +2273,12 @@ async def run_live_pipeline(
     tag_by_filter: str = "auto",
     enrich_depth: str = "standard",
     enable_aux_channels: bool = True,
+    enable_tam_sizing: bool = True,
     ai_judgments_raw: dict[str, Any] | None = None,
     web_intel_raw: dict[str, Any] | None = None,
     executive_brief_raw: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Execute budgeted Multi-Filter Composite recall + tiered/full export + enrichment via SQLite ledger."""
+    """Execute budgeted Multi-Filter Composite recall + TAM sizing + dedicated sourcing + dual-track risk enrichment."""
     strategy_bundle = compile_strategies(
         brief, selected_tier=strategy_tier, composite_mode=composite_mode, min_group_hits=min_group_hits
     )
@@ -1803,6 +2294,15 @@ async def run_live_pipeline(
     pool_total: int | None = None
     budget_capped = False
     today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+    # 0. Instant (<0.5s, zero-export) TAM/SAM Regional-Industry Funnel Sizing
+    tam_funnel: list[dict[str, Any]] = []
+    if enable_tam_sizing:
+        tam_funnel, tam_capped = await _run_tam_funnel_sizing(
+            client, ledger, strategy_bundle, products_called, billing_unknown_events
+        )
+        if tam_capped:
+            budget_capped = True
 
     # 1. Execute every high-filter group with calibrated 500-row sync cap + async/sharded full recall
     pos_groups = [g for g in groups if g["role"] == "positive"]
@@ -2021,6 +2521,22 @@ async def run_live_pipeline(
             "fetched": grp_fetched,
         })
 
+    # 1.5 Dedicated Multi-Channel Sourcing (Factories / Channels / Exhibitors) — always runs when explicitly configured
+    sourcing_channel_stats: list[dict[str, Any]] = []
+    if strategy_bundle.get("dedicated_sourcing_queries") and not budget_capped:
+        sourcing_channel_stats, dedicated_cands, ded_capped = await _run_dedicated_sourcing_queries(
+            client,
+            ledger,
+            strategy_bundle,
+            products_called,
+            billing_unknown_events,
+            today_str=today_str,
+            preview_only=False,
+        )
+        raw_candidates.extend(dedicated_cands)
+        if ded_capped:
+            budget_capped = True
+
     # 2. Optional Auxiliary Recall (downstream / reverse search)
     if enable_aux_channels and not budget_capped:
         for aux in strategy_bundle["auxiliary_queries"][:3]:
@@ -2074,21 +2590,35 @@ async def run_live_pipeline(
                     "available_evidence_fields": {"name", "recall_channels"},
                 })
 
-    # 3. Pre-merge multi-group hits by pre-enrichment identity BEFORE enrichment so enriching socialCreditCode
-    #    never splits a candidate away from its G2/G3/G4/G5 group hits!
+    # 3. Pre-merge multi-group hits across ALL identity aliases (socialCreditCode / nameId / normalized name)
+    #    BEFORE enrichment so channels lacking socialCode (factories/channels/exhibitors) still merge cleanly!
     excl_index = build_exclusion_index(list(brief.get("exclusions") or []))
     merged_pre: dict[str, dict[str, Any]] = {}
+    pre_alias_to_key: dict[str, str] = {}
     pre_duplicates: list[dict[str, Any]] = []
     for item in raw_candidates:
-        key = _candidate_dedup_key(
-            str(item.get("name") or ""),
-            str(item.get("socialCreditCode") or ""),
-            str(item.get("nameId") or ""),
-        )
+        nm_raw = str(item.get("name") or "")
+        cc_raw = str(item.get("socialCreditCode") or "")
+        nid_raw = str(item.get("nameId") or "")
+        aliases = [
+            a
+            for a in (
+                f"cc:{normalize_credit_code(cc_raw)}" if normalize_credit_code(cc_raw) else "",
+                f"id:{nid_raw.strip()}" if nid_raw.strip() else "",
+                f"nm:{normalize_company_name(nm_raw)}" if normalize_company_name(nm_raw) else "",
+            )
+            if a
+        ]
+        matched_key = next((pre_alias_to_key[a] for a in aliases if a in pre_alias_to_key), None)
+        key = matched_key or _candidate_dedup_key(nm_raw, cc_raw, nid_raw)
         if key not in merged_pre:
             merged_pre[key] = item
+            for a in aliases:
+                pre_alias_to_key[a] = key
             continue
         existing = merged_pre[key]
+        for a in aliases:
+            pre_alias_to_key[a] = key
         for ch in item.get("recall_channels") or []:
             if ch not in existing["recall_channels"]:
                 existing["recall_channels"].append(ch)
@@ -2103,12 +2633,27 @@ async def run_live_pipeline(
                 existing["evidence_snippets"].append(sn)
         for ev in item.get("evidence_details") or []:
             existing["evidence_details"].append(ev)
+        for tg in item.get("business_tags") or []:
+            if tg not in existing.setdefault("business_tags", []):
+                existing["business_tags"].append(tg)
+        for ct in item.get("channel_types") or []:
+            if ct not in existing.setdefault("channel_types", []):
+                existing["channel_types"].append(ct)
+        if item.get("has_factory_evidence"):
+            existing["has_factory_evidence"] = True
         if not existing.get("name") and item.get("name"):
             existing["name"] = item["name"]
+            existing["needs_name_hydration"] = False
         if not existing.get("socialCreditCode") and item.get("socialCreditCode"):
             existing["socialCreditCode"] = item["socialCreditCode"]
         if not existing.get("nameId") and item.get("nameId"):
             existing["nameId"] = item["nameId"]
+        if (not existing.get("reg_capital_display") or existing.get("reg_capital_display") == "-") and item.get("reg_capital_display") not in (None, "", "-"):
+            existing["reg_capital_display"] = item["reg_capital_display"]
+            existing["reg_capital_num"] = item.get("reg_capital_num")
+        if (not existing.get("found_time") or existing.get("found_time") == "-") and item.get("found_time") not in (None, "", "-"):
+            existing["found_time"] = item["found_time"]
+        existing.setdefault("available_evidence_fields", set()).update(item.get("available_evidence_fields") or set())
         pre_duplicates.append(item)
 
     ranked_keys = sorted(
@@ -2120,7 +2665,7 @@ async def run_live_pipeline(
         ),
     )
 
-    eligible_targets: list[dict[str, Any]] = []
+    eligible_pool_keys: list[str] = []
     kept_pre_keys: set[str] = set()
     for key in ranked_keys:
         item = merged_pre[key]
@@ -2133,20 +2678,61 @@ async def run_live_pipeline(
             kept_pre_keys.add(key)
             continue
         grp_list = item.get("matched_filter_groups") or []
+        has_dedicated = bool(set(grp_list) & _DEDICATED_SOURCING_CHANNELS)
         if composite_mode == "anchor_weighted" and len(pos_groups) >= 1:
-            if "G1_core_scene" not in grp_list:
+            if "G1_core_scene" not in grp_list and not has_dedicated:
                 continue
         if composite_mode == "anchor_intersection" and len(pos_groups) >= 2:
             if "G1_core_scene" not in grp_list or len(grp_list) < min_group_hits:
                 continue
         if composite_mode == "intersection" and len(pos_groups) >= min_group_hits and len(grp_list) < min_group_hits:
             continue
-        eligible_targets.append(item)
-        kept_pre_keys.add(key)
-        if not export_all and len(eligible_targets) >= max_leads:
-            break
+        eligible_pool_keys.append(key)
 
-    # 4. Tiered Enrichment (prioritized: multi-hit candidates enriched FIRST!)
+    if not export_all and len(eligible_pool_keys) > max_leads:
+        if sourcing_channel_stats:
+            selected_keys: list[str] = []
+            selected_set: set[str] = set()
+            buckets: list[list[str]] = []
+            multi_keys = [k for k in eligible_pool_keys if len(merged_pre[k].get("matched_filter_groups") or []) >= 2]
+            if multi_keys:
+                buckets.append(multi_keys)
+            for ch_code in ("search_factories", "search_channels", "search_exhibitors", "G1_core_scene"):
+                bk = [k for k in eligible_pool_keys if ch_code in (merged_pre[k].get("matched_filter_groups") or [])]
+                if bk:
+                    buckets.append(bk)
+            ptrs_k = [0] * len(buckets)
+            while len(selected_keys) < max_leads:
+                progressed = False
+                for bi, bk in enumerate(buckets):
+                    while ptrs_k[bi] < len(bk) and bk[ptrs_k[bi]] in selected_set:
+                        ptrs_k[bi] += 1
+                    if ptrs_k[bi] < len(bk):
+                        k_pick = bk[ptrs_k[bi]]
+                        selected_keys.append(k_pick)
+                        selected_set.add(k_pick)
+                        ptrs_k[bi] += 1
+                        progressed = True
+                        if len(selected_keys) >= max_leads:
+                            break
+                if not progressed:
+                    break
+            for k in eligible_pool_keys:
+                if len(selected_keys) >= max_leads:
+                    break
+                if k not in selected_set:
+                    selected_keys.append(k)
+                    selected_set.add(k)
+            chosen_keys = selected_keys
+        else:
+            chosen_keys = eligible_pool_keys[:max_leads]
+    else:
+        chosen_keys = eligible_pool_keys
+
+    eligible_targets: list[dict[str, Any]] = [merged_pre[k] for k in chosen_keys]
+    kept_pre_keys.update(chosen_keys)
+
+    # 4. Tiered Enrichment (prioritized: multi-hit candidates FIRST, plus balanced slots across active dedicated channels)
     if enrich_depth == "none" or enrich_top == 0:
         effective_enrich_limit = 0
     elif enrich_top is not None and enrich_top < 0:
@@ -2158,8 +2744,42 @@ async def run_live_pipeline(
     else:
         effective_enrich_limit = len(eligible_targets)
 
+    enrich_indices: set[int] = set()
+    if effective_enrich_limit > 0:
+        if sourcing_channel_stats and effective_enrich_limit < len(eligible_targets):
+            # Reserve multi-channel cross-hits first, then round-robin top leads from each active sourcing channel + G1
+            active_buckets: list[list[int]] = []
+            multi_hit_idxs = [i for i, it in enumerate(eligible_targets) if len(it.get("matched_filter_groups") or []) >= 2]
+            if multi_hit_idxs:
+                active_buckets.append(multi_hit_idxs)
+            for ch_code in ("search_factories", "search_channels", "search_exhibitors", "G1_core_scene"):
+                b = [i for i, it in enumerate(eligible_targets) if ch_code in (it.get("matched_filter_groups") or [])]
+                if b:
+                    active_buckets.append(b)
+            # Round-robin fill up to effective_enrich_limit
+            ptrs = [0] * len(active_buckets)
+            while len(enrich_indices) < effective_enrich_limit:
+                progressed = False
+                for bi, bucket in enumerate(active_buckets):
+                    while ptrs[bi] < len(bucket) and bucket[ptrs[bi]] in enrich_indices:
+                        ptrs[bi] += 1
+                    if ptrs[bi] < len(bucket):
+                        enrich_indices.add(bucket[ptrs[bi]])
+                        ptrs[bi] += 1
+                        progressed = True
+                        if len(enrich_indices) >= effective_enrich_limit:
+                            break
+                if not progressed:
+                    break
+            for i in range(len(eligible_targets)):
+                if len(enrich_indices) >= effective_enrich_limit:
+                    break
+                enrich_indices.add(i)
+        else:
+            enrich_indices = set(range(effective_enrich_limit))
+
     for idx_target, item in enumerate(eligible_targets):
-        if idx_target >= effective_enrich_limit or budget_capped:
+        if idx_target not in enrich_indices or budget_capped:
             item["enrichment_level"] = "recall_only"
             if not item.get("city") or item.get("city") == "-" or not item.get("province") or item.get("province") == "-":
                 inf_prov, inf_city, loc_src = _infer_location_from_name_and_brief(str(item.get("name") or ""), brief)
@@ -2283,17 +2903,14 @@ async def run_live_pipeline(
             except Exception:
                 pass
 
+            anom_raw: dict[str, Any] = {}
+            anom_queried = False
             try:
                 anom = (await ledger.execute("prospect_query_enterprise_operating_anomalies", base_args, client.call))[0]
                 products_called.add("66a248f381d41651f2689d95")
-                if anom:
-                    alist = anom.get("anomalyList") if isinstance(anom.get("anomalyList"), list) else []
-                    active_anom = [row for row in alist if isinstance(row, dict) and not str(row.get("removeDate") or "").strip()]
-                    if active_anom:
-                        item["anomaly_count"] = len(active_anom)
-                        item["is_anomaly"] = True
-                    elif alist:
-                        item.setdefault("evidence_snippets", []).append(f"历史经营异常 {len(alist)} 条均已移出")
+                anom_queried = True
+                if isinstance(anom, dict):
+                    anom_raw = anom
             except LedgerMismatchError:
                 raise
             except BillingUnknownLockError:
@@ -2304,13 +2921,60 @@ async def run_live_pipeline(
             except Exception:
                 pass
 
+            lit_raw: dict[str, Any] = {}
+            lit_queried = False
+            try:
+                lit = (await ledger.execute("prospect_query_enterprise_litigation", base_args, client.call))[0]
+                products_called.add("66bb1aa834d3cd3e43928163")
+                lit_queried = True
+                if isinstance(lit, dict):
+                    lit_raw = lit
+            except LedgerMismatchError:
+                raise
+            except BillingUnknownLockError:
+                billing_unknown_events.append({"stage": "enrich_litigation", "target": str(item.get("name") or "")[:40], "tool": "prospect_query_enterprise_litigation"})
+            except BudgetExceededError:
+                budget_capped = True
+                continue
+            except Exception:
+                pass
+
+            if anom_queried or lit_queried:
+                dual = _evaluate_candidate_dual_risk(lit_raw, anom_raw)
+                item["risk_dual_track"] = dual
+                item["anomaly_count"] = int(dual["active_anomaly_count"])
+                if anom_queried:
+                    # Authoritative anomaly check overrides stale tag-level isAnomaly flag when all anomalies were removed
+                    item["is_anomaly"] = int(dual["active_anomaly_count"]) > 0
+                item["litigation_severe_count"] = int(dual["current_severe_litigation_count"])
+                item["available_evidence_fields"].add("risk_dual_track")
+                if dual["risk_tier"] == "historical_only":
+                    item.setdefault("evidence_snippets", []).append(
+                        f"风险时效核验：当前清洁（{dual['historical_summary']}，已移出/超12月窗口未误杀）"
+                    )
+                    item.setdefault("evidence_details", []).append({
+                        "source_channel": "风险时效分层核验",
+                        "evidence_type": "历史已结风险（当前清洁）",
+                        "evidence_text": dual["historical_summary"],
+                        "observed_date": today_str,
+                    })
+                elif dual["risk_tier"] == "current_watch":
+                    item.setdefault("evidence_snippets", []).append(
+                        f"风险时效核验：当前/近12月关注（{dual['current_summary']}）"
+                    )
+                    item.setdefault("evidence_details", []).append({
+                        "source_channel": "风险时效分层核验",
+                        "evidence_type": "当前/近12月一般涉诉关注",
+                        "evidence_text": dual["current_summary"],
+                        "observed_date": today_str,
+                    })
+
         if enrich_depth == "deep":
             for tool_name, pid in (
                 ("prospect_query_factory_info", "66aa4eac4bb1f40b86c46ebd"),
                 ("prospect_query_enterprise_channels", "66b71b498dd25dbfbe8b0a90"),
                 ("prospect_query_recruitment_details", "66b338e274bf098447db7f09"),
                 ("prospect_query_enterprise_bids", "66bf124bf134a4c21b4fc2fa"),
-                ("prospect_query_enterprise_litigation", "66bb1aa834d3cd3e43928163"),
             ):
                 try:
                     extra = (await ledger.execute(tool_name, base_args, client.call))[0]
@@ -2348,9 +3012,6 @@ async def run_live_pipeline(
                     if bids:
                         item.setdefault("evidence_snippets", []).append(f"招投标记录：{'；'.join(bids)}")
                         item["available_evidence_fields"].add("bidding")
-                elif tool_name == "prospect_query_enterprise_litigation":
-                    severe = int(extra.get("edTotal") or 0) + int(extra.get("limitedTotal") or 0)
-                    item["litigation_severe_count"] = severe
             if budget_capped:
                 continue
 
@@ -2494,7 +3155,11 @@ async def run_live_pipeline(
             })
             item.setdefault("evidence_snippets", []).append(f"高筛集合标签：{'、'.join(uniq_lbls[:5])}")
 
-    filtered_raw = [merged_pre[k] for k in ranked_keys if k in kept_pre_keys]
+    filtered_raw = [
+        merged_pre[k]
+        for k in ranked_keys
+        if k in kept_pre_keys and str(merged_pre[k].get("name") or "").strip()
+    ]
 
     result = _finalize_candidate_records(
         filtered_raw,
@@ -2513,6 +3178,8 @@ async def run_live_pipeline(
         export_mode="export_all" if export_all else "sampled",
         async_export_tasks=async_export_tasks,
         tag_group_stats=tag_group_stats,
+        tam_funnel=tam_funnel,
+        sourcing_channel_stats=sourcing_channel_stats,
     )
     result["budget_capped"] = budget_capped
     result["billing_unknown_events"] = billing_unknown_events

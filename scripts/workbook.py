@@ -164,7 +164,7 @@ def write_prospect_workbook(analysis: dict[str, Any], output_path: Path) -> Path
     core_headers = [
         "候选编号", "企业名称", "推荐优先级", "匹配分档", "核心推荐匹配原因", "场景与痛点契合点",
         "建议切入部门/角色", "商业角色", "多高筛命中组数", "组合准确度分",
-        "主营业务一句话画像", "近期活跃/扩产信号", "首通破冰核实问题", "核实注意点/潜在障碍",
+        "主营业务一句话画像", "近期活跃/扩产信号", "初次联系需核实的问题", "核实注意点/潜在障碍",
         "联网公开动态核验", "联网信息来源 URL", "省份", "城市",
         "国标行业", "企业规模", "注册资本（原值）", "成立日期", "资质荣誉",
         "统一社会信用代码", "命中高筛条件组", "企业官网", "实际办公地址",
@@ -196,6 +196,14 @@ def write_prospect_workbook(analysis: dict[str, Any], output_path: Path) -> Path
             *(c.get("qualifications") or []),
             *(t for t in (c.get("filter_tags") or []) if t and t not in _scale_excl and "（高筛分档）" not in str(t)),
         ]))
+        watch_txt = str(c.get("watchouts") or "-")
+        dr = c.get("risk_dual_track") if isinstance(c.get("risk_dual_track"), dict) else None
+        if dr and dr.get("risk_checked") and "风险时效" not in watch_txt and "当前清洁·仅存历史" not in watch_txt and "当前/近12月一般涉诉" not in watch_txt:
+            rt_cn = str(dr.get("risk_tier_cn") or "")
+            if dr.get("risk_tier") == "current_watch":
+                watch_txt = f"【{rt_cn}】{dr.get('current_summary', '-')}；{watch_txt}"
+            elif dr.get("risk_tier") == "historical_only":
+                watch_txt = f"【{rt_cn}】{dr.get('historical_summary', '-')}（已移出/超12月窗口，未误杀）；{watch_txt}"
         row = [
             c["candidate_id"],
             c["name"],
@@ -210,7 +218,7 @@ def write_prospect_workbook(analysis: dict[str, Any], output_path: Path) -> Path
             humanize_signal_text(c["ai_business_summary"], custom_map=gmap),
             humanize_signal_text(c.get("active_signals_summary") or "-", custom_map=gmap),
             "\n".join(f"{i + 1}. {q}" for i, q in enumerate(c["first_call_questions"])) if c["first_call_questions"] else "-",
-            c.get("watchouts") or "-",
+            watch_txt,
             c["web_intel_summary"],
             "\n".join(c["web_intel_urls"]) if c["web_intel_urls"] else "-",
             c["province"],
@@ -333,21 +341,57 @@ def write_prospect_workbook(analysis: dict[str, Any], output_path: Path) -> Path
     _style_header_row(ws_sum, 10, len(funnel_headers))
 
     uniq = funnel["unique_fetched"]
-    funnel_rows = [
+    tam_funnel = analysis.get("tam_funnel") or []
+    sourcing_stats = analysis.get("sourcing_channel_stats") or []
+    risk_summary = analysis.get("risk_stratification_summary") or {}
+
+    funnel_rows: list[tuple[Any, ...]] = []
+    for st in tam_funnel:
+        if isinstance(st.get("total"), int):
+            funnel_rows.append((
+                f"【{st.get('tier_tag') or 'TAM/SAM摸底'}】{st.get('label') or '-'}",
+                st["total"],
+                "-",
+                st.get("rationale") or "区域-行业零导出即时大盘摸底",
+                "筛选条件与采集口径",
+            ))
+    for sst in sourcing_stats:
+        funnel_rows.append((
+            f"【定向通道】{sst.get('label') or '-'}",
+            sst.get("pool_total", "-"),
+            "-",
+            f"本批采样 {int(sst.get('fetched') or 0)} 家；{sst.get('purpose') or ''}",
+            "多源证据明细",
+        ))
+    funnel_rows.extend([
         ("目标市场池全库匹配总量", funnel["pool_total"] if funnel["pool_total"] is not None else "-", "-", "目标行业与区域生态全库匹配企业总数", "筛选条件与采集口径"),
         ("多通道原始召回总量", funnel["raw_fetched"], "-", "多维度商机与产业链通道合并去重前条数", "-"),
         ("本批去重后唯一企业数", uniq, "100%" if uniq else "-", "按统一社会信用代码/企业ID/规范名称合并后", "-"),
         ("多维信号交叉强匹配（≥2维）", funnel.get("multi_group_hit_count", 0), format_derived_pct(funnel.get("multi_group_hit_count", 0), uniq), "同时命中 ≥2 项独立业务与活跃商机信号，场景契合度更高", "核心潜客工作表"),
         ("目标池待扩采余量", funnel["unfetched_remainder"] if funnel["unfetched_remainder"] is not None else "-", "-", "市场池匹配总量减去本批已纳入主体数（0 表示全量覆盖）", "筛选条件与采集口径"),
-        ("老客排重与风险过滤数", funnel["excluded_count"], format_derived_pct(funnel["excluded_count"], uniq), "含老客排除、异常/吊销/风险剔除、同企合并及不相关剔除", "已排除与去重记录"),
+        ("老客排重与风险过滤数", funnel["excluded_count"], format_derived_pct(funnel["excluded_count"], uniq), "含老客排除、异常/吊销/当前高危红线剔除、同企合并及不相关剔除", "已排除与去重记录"),
         ("同业竞品与渠道隔离数", funnel["isolated_count"], format_derived_pct(funnel["isolated_count"], uniq), "经销/贸易/代理/疑似竞品单独隔离，不混入终端直客触达表", "疑似同行与渠道隔离"),
         ("可拓展核心潜客总量（A级 + B级）", funnel["core_prospect_count"], format_derived_pct(funnel["core_prospect_count"], uniq), "进入首屏跟进工作表的优先可拓展潜在客户", "核心潜客工作表"),
         ("  ├─ A级-强证据优先攻坚", funnel["tier_a_count"], format_derived_pct(funnel["tier_a_count"], uniq), "多维信号交叉验证或强业务证据，建议首轮重点推进", "核心潜客工作表"),
         ("  └─ B级-画像契合潜力培育", funnel["tier_b_count"], format_derived_pct(funnel["tier_b_count"], uniq), "符合基础业务与区域画像，建议结合规模注资分层核实推进", "核心潜客工作表"),
-    ]
+    ])
+    if int(risk_summary.get("checked_count") or 0) > 0:
+        checked_n = int(risk_summary["checked_count"])
+        funnel_rows.append((
+            f"风险时效双轨核验（切分点 {risk_summary.get('cutoff_date') or '近12个月'}）",
+            checked_n,
+            format_derived_pct(checked_n, uniq),
+            (
+                f"拦截当前红线 {int(risk_summary.get('redline_excluded_count') or 0)} 家 / "
+                f"近12月一般涉诉关注 {int(risk_summary.get('current_watch_count') or 0)} 家 / "
+                f"保留历史已结优质客户 {int(risk_summary.get('historical_only_preserved_count') or 0)} 家（未误杀） / "
+                f"低风险清洁 {int(risk_summary.get('clean_count') or 0)} 家"
+            ),
+            "已排除与去重记录",
+        ))
     for offset, row_vals in enumerate(funnel_rows, start=11):
         for col, val in enumerate(row_vals, 1):
-            ws_sum.cell(offset, col, val)
+            ws_sum.cell(offset, col, scrub_public_copy(val) if isinstance(val, str) else val)
     _style_data_rows(
         ws_sum,
         11,
@@ -447,7 +491,7 @@ def write_prospect_workbook(analysis: dict[str, Any], output_path: Path) -> Path
     ws3.freeze_panes = "A2"
     iso_headers = [
         "候选编号", "隔离角色", "企业名称", "统一社会信用代码", "省份", "城市",
-        "国标行业", "注册资本（原值）", "隔离原因与依据", "AI/规则业务摘要", "召回通道",
+        "国标行业", "注册资本（原值）", "隔离原因与依据", "业务画像摘要", "召回通道",
     ]
     iso_widths = {1: 12, 2: 18, 3: 30, 4: 22, 5: 11, 6: 11, 7: 20, 8: 18, 9: 38, 10: 36, 11: 22}
     for col, text in enumerate(iso_headers, 1):
@@ -464,7 +508,7 @@ def write_prospect_workbook(analysis: dict[str, Any], output_path: Path) -> Path
             "、".join(iso_channels) or "-",
         ]
         for col, val in enumerate(row, 1):
-            ws3.cell(idx, col, val)
+            ws3.cell(idx, col, scrub_public_copy(val) if isinstance(val, str) else val)
     if isolated_list:
         _style_data_rows(
             ws3,
@@ -498,7 +542,7 @@ def write_prospect_workbook(analysis: dict[str, Any], output_path: Path) -> Path
             idx - 1, rec.get("name", "-"), rec.get("socialCreditCode", "-"),
             rec.get("exclude_category", "-"), rec.get("exclude_reason", "-"),
         ], 1):
-            ws4.cell(idx, col, val)
+            ws4.cell(idx, col, scrub_public_copy(val) if isinstance(val, str) else val)
     if excluded_list:
         _style_data_rows(
             ws4,
@@ -534,7 +578,7 @@ def write_prospect_workbook(analysis: dict[str, Any], output_path: Path) -> Path
             humanize_signal_text(ev["evidence_text"], custom_map=gmap),
             ev["observed_date"],
         ], 1):
-            ws5.cell(idx, col, val)
+            ws5.cell(idx, col, scrub_public_copy(val) if isinstance(val, str) else val)
     if evidence_list:
         _style_data_rows(
             ws5,
@@ -586,6 +630,31 @@ def write_prospect_workbook(analysis: dict[str, Any], output_path: Path) -> Path
         cal_rows.append((
             f"信号通道：{grp['label']}（{role_cn}，权重 {grp['weight']}）",
             f"说明：{grp['rationale']} | 全库匹配：{st.get('pool_total', '-')} 家，本批采样：{st.get('fetched', '-')} 家\n条件结构：{grp['advanced_filter_json']}",
+        ))
+    if tam_funnel:
+        tam_txt = " → ".join(
+            f"{st.get('label', '-')}：{int(st['total']):,} 家（{st.get('tier_tag', '')}）"
+            for st in tam_funnel
+            if isinstance(st.get("total"), int)
+        )
+        if tam_txt:
+            cal_rows.append(("区域行业大盘容量摸底（TAM/SAM）", tam_txt))
+    if sourcing_stats:
+        src_txt = "；".join(
+            f"{st.get('label', '-')}：全库 {int(st.get('pool_total') or 0):,} 家，本批采样 {int(st.get('fetched') or 0)} 家（{st.get('purpose', '')}）"
+            for st in sourcing_stats
+        )
+        cal_rows.append(("多通道定向召回（工厂/渠道/展商）", src_txt))
+    if int(risk_summary.get("checked_count") or 0) > 0:
+        cal_rows.append((
+            "风险时效分层风控（当前/近12月 vs 历史已结）",
+            (
+                f"切分窗口：{risk_summary.get('cutoff_date') or '近12个月'}；已核验 {int(risk_summary['checked_count'])} 家："
+                f"当前高危红线已拦截 {int(risk_summary.get('redline_excluded_count') or 0)} 家（失信/限高/仍在列经营异常/近12月被执行），"
+                f"当前/近12月一般涉诉关注 {int(risk_summary.get('current_watch_count') or 0)} 家（保留并提示核验），"
+                f"仅存历史已结/已移出风险 {int(risk_summary.get('historical_only_preserved_count') or 0)} 家（保护性保留未误杀），"
+                f"低风险清洁 {int(risk_summary.get('clean_count') or 0)} 家。"
+            ),
         ))
     cal_rows.extend([
         ("11参数轻量高筛回退参数", json.dumps(strategy_bundle["simple_filter_fallback"], ensure_ascii=False)),

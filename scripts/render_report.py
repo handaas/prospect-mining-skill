@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -23,7 +24,6 @@ from common import (  # noqa: E402
     CHINA_GEO_PATH,
     COMPOSITE_MODE_LABELS,
     ECHARTS_BUNDLE,
-    ENRICH_LEVEL_LABELS,
     FILTER_ROLE_LABELS,
     HUD_GEO_PATH,
     MCP_SERVER_LABELS,
@@ -34,6 +34,13 @@ from common import (  # noqa: E402
     highlight_conclusion_html,
     humanize_signal_text,
     scrub_public_copy,
+)
+from follow_up_scope import (  # noqa: E402
+    EVIDENCE_BOUNDARY,
+    analyze_follow_up_scope,
+    follow_up_copy,
+    follow_up_status,
+    refresh_follow_up_summary,
 )
 from hud_map_js import HUD_MAP_JS  # noqa: E402
 from static_charts import embed_static_charts  # noqa: E402
@@ -290,7 +297,7 @@ def _build_battle_map_spec(core: dict[str, Any], geo_db: dict[str, Any]) -> tupl
             }
         b = city_buckets[bucket_key]
         tier = str(rec.get("tier") or "")
-        prio = str(rec.get("priority") or ("P0" if tier == "A" else ("P3" if is_isolated else "P1")))
+        prio = str(rec.get("priority") or ("P3" if is_isolated else "-"))
         if is_isolated:
             b["isolated"] += 1
         else:
@@ -462,11 +469,11 @@ def _build_battle_map_spec(core: dict[str, Any], geo_db: dict[str, Any]) -> tupl
     active_provs = list(prov_stats.keys())
     city_names = [c["city"] for c in sorted_cities]
     if len(active_provs) == 1 and city_names:
-        theater_label = f"{active_provs[0]}战区（{' · '.join(city_names[:5])}）"
+        theater_label = f"{active_provs[0]}（{'、'.join(city_names[:5])}）"
     elif active_provs:
-        theater_label = f"跨 {len(active_provs)} 省 {len(city_names)} 城联动（{' / '.join(city_names[:5])}）"
+        theater_label = f"{len(active_provs)} 个省级地区、{len(city_names)} 座城市"
     else:
-        theater_label = "全国态势总览"
+        theater_label = "全国分布"
 
     map_meta = {
         "theater_label": theater_label,
@@ -513,7 +520,7 @@ def _build_rail_charts(core: dict[str, Any]) -> tuple[list[tuple[str, dict[str, 
     gmap = _group_label_map(core)
     funnel = core.get("funnel") or {}
     if funnel.get("unique_fetched"):
-        f_names = ["去重目标池", "核心可拓客户", "A级优先攻坚", "B级潜力培育", "同业渠道隔离", "风险老客过滤"]
+        f_names = ["去重目标池", "核心可拓客户", "A 级优先跟进", "B级潜力培育", "同业渠道隔离", "风险老客过滤"]
         f_vals = [
             int(funnel.get("unique_fetched") or 0),
             int(funnel.get("core_prospect_count") or 0),
@@ -526,11 +533,11 @@ def _build_rail_charts(core: dict[str, Any]) -> tuple[list[tuple[str, dict[str, 
         pool_tot = funnel.get("pool_total")
         rem_tot = funnel.get("unfetched_remainder")
         if rem_tot == 0:
-            f_sub = f"市场池容量 {pool_tot:,} 家 · 已全量覆盖" if isinstance(pool_tot, int) else "市场生态全量覆盖"
+            f_sub = f"市场池容量 {pool_tot:,} 家 · 已全量覆盖" if isinstance(pool_tot, int) else "本批筛查条件下已完成导出"
         else:
             f_sub = f"市场池容量 {pool_tot if pool_tot is not None else '-'} 家 · 待扩采余量 {rem_tot if rem_tot is not None else '-'} 家"
         left_charts.append((
-            "目标客户转化漏斗",
+            "潜在客户筛选漏斗",
             {"type": "bar", "theme": "dark", "compact": True, "orient": "h", "names": f_names, "values": f_vals, "colors": f_colors, "value_unit": " 家", "width": 340, "height": 205},
             f_sub,
         ))
@@ -591,9 +598,15 @@ def _build_target_payload(
 ) -> dict[str, Any]:
     prov, city, coord = resolved_loc
     tier = str(rec.get("tier") or "")
-    prio = str(rec.get("priority") or ("P0" if tier == "A" else ("P3" if is_isolated else "P1")))
-    prio_cn = str(rec.get("priority_cn") or ("P3-隔离暂缓" if is_isolated else ("P0-立即推进" if tier == "A" else "P1-重点跟进")))
+    prio = str(rec.get("priority") or ("P3" if is_isolated else "-"))
+    prio_cn = str(rec.get("priority_cn") or ("P3-隔离暂缓" if is_isolated else "-"))
     raw_groups = rec.get("matched_filter_groups") or rec.get("recall_channels") or []
+    dr = rec.get("risk_dual_track") if isinstance(rec.get("risk_dual_track"), dict) else {}
+    risk_checked = bool(dr.get("risk_checked"))
+    risk_tier = str(dr.get("risk_tier") or "unchecked") if risk_checked else "unchecked"
+    risk_tier_cn = str(dr.get("risk_tier_cn") or "未触发单企风险核验") if risk_checked else "未触发单企风险核验"
+    risk_cur = str(dr.get("current_summary") or "当前存续及近12个月未检出新增实质风险") if risk_checked else "-"
+    risk_hist = str(dr.get("historical_summary") or "未检出12个月前历史风险记录") if risk_checked else "-"
     return {
         "candidate_id": rec.get("candidate_id") or "-",
         "name": rec.get("name") or "-",
@@ -625,6 +638,10 @@ def _build_target_payload(
         "active_signals_summary": humanize_signal_text(rec.get("active_signals_summary") or "-", custom_map=gmap),
         "first_call_questions": rec.get("first_call_questions") or [],
         "watchouts": rec.get("watchouts") or "-",
+        "risk_tier": risk_tier,
+        "risk_tier_cn": risk_tier_cn,
+        "risk_current_summary": risk_cur,
+        "risk_historical_summary": risk_hist,
         "web_intel_summary": rec.get("web_intel_summary") or "-",
         "web_intel_urls": [u for u in (rec.get("web_intel_urls") or []) if _safe_http_url(u)],
         "web_intel_date": rec.get("web_intel_date") or "-",
@@ -726,46 +743,46 @@ def _build_filter_bar_html(all_records: list[dict[str, Any]]) -> str:
 
     enrich_opts = [
         f'<option value="all">全部客户 ({total})</option>',
-        f'<option value="enriched">单企深度画像（照面/指标/风控） ({enrich_counts["enriched"]})</option>',
+        f'<option value="enriched">含企业资料和风险记录 ({enrich_counts["enriched"]})</option>',
     ]
     if enrich_counts["filter_tagged"] > 0:
         enrich_opts.append(
-            f'<option value="filter_tagged">高筛集合打标（全池标签/分档） ({enrich_counts["filter_tagged"]})</option>'
+            f'<option value="filter_tagged">含资质与规模分组 ({enrich_counts["filter_tagged"]})</option>'
         )
     if enrich_counts["recall_only"] > 0:
-        enrich_opts.append(f'<option value="recall_only">基础名录待深挖 ({enrich_counts["recall_only"]})</option>')
+        enrich_opts.append(f'<option value="recall_only">仅有基础资料 ({enrich_counts["recall_only"]})</option>')
 
     if enrich_counts["filter_tagged"] > 0 and enrich_counts["recall_only"] > 0:
         cov_note = (
-            f'头部 {enrich_counts["enriched"]} 家已完成单企深度画像；'
-            f'{enrich_counts["filter_tagged"]} 家已通过高筛条件组完成全池资质、规模与注册资本分档打标；'
+            f'其中 {enrich_counts["enriched"]} 家已完成单企深度画像；'
+            f'{enrich_counts["filter_tagged"]} 家已补充资质、规模与注册资本分组；'
             f'其余 {enrich_counts["recall_only"]} 家为基础名录覆盖。'
         )
     elif enrich_counts["filter_tagged"] > 0:
         if enrich_counts["enriched"] > 0:
             cov_note = (
-                f'头部 {enrich_counts["enriched"]} 家已完成单企深度画像，其余 {enrich_counts["filter_tagged"]} 家'
-                f'已通过高筛条件组集合核验完成全池资质、经营属性、规模与注册资本分档打标，支持全池 7 维实时筛选。'
+                f'其中 {enrich_counts["enriched"]} 家已完成单企深度画像，其余 {enrich_counts["filter_tagged"]} 家'
+                f'已补充资质、经营属性、规模与注册资本分组，可按上方条件筛选。'
             )
         else:
             cov_note = (
-                f'本批 {total} 家企业已通过高筛条件组集合核验完成全池资质、经营属性、规模与注册资本分档打标'
-                f'（0 次单企明细调用），支持全池 7 维实时分层筛选。'
+                f'本批 {total} 家企业已补充资质、经营属性、规模与注册资本分组'
+                f'，可按上方条件筛选。'
             )
     elif enrich_counts["recall_only"] > 0:
         cov_note = (
-            f'头部 {enrich_counts["enriched"]} 家重点客户已核验企业规模、注册资本与资质标签；'
+            f'其中 {enrich_counts["enriched"]} 家重点客户已核验企业规模、注册资本与资质标签；'
             f'其余 {enrich_counts["recall_only"]} 家为基础名录覆盖，可按需定向补充经营详情。'
         )
     else:
-        cov_note = f'本批 {total} 家企业均已对齐基础画像属性，支持按规模、注资与行业实时分层筛选。'
+        cov_note = f'本批 {total} 家企业均有基础资料，可按规模、注册资本与行业筛选。'
 
     return (
         f'<section id="sec-filter-bar" class="tac-panel filter-bar">'
         f'  <div class="filter-head">'
         f'    <div class="filter-title-wrap">'
         f'      <h3 class="panel-title">目标客户分层筛选工作台</h3>'
-        f'      <span id="flt-match-summary" class="flt-summary-pill">当前命中：{total} / {total} 家（核心客户 {core_cnt} · A 级 {tier_a_cnt}）</span>'
+        f'      <span id="flt-match-summary" class="flt-summary-pill">当前命中：{total} / {total} 家（直客候选 {core_cnt} · A 级 {tier_a_cnt}）</span>'
         f'    </div>'
         f'    <div class="flt-actions">'
         f'      <input id="flt-search" class="search-input flt-search-box" type="search" placeholder="搜索企业名称 / 城市 / 行业 / 推荐理由..." />'
@@ -830,8 +847,9 @@ def _render_static_dossier(t: dict[str, Any] | None) -> str:
         f'    <div class="df-block"><label>场景与痛点契合点</label><p id="dos-pain">{_eh(t["scenario_pain_fit"])}</p></div>'
         f'    <div class="df-block"><label>建议切入部门 / 角色</label><p id="dos-dept" class="accent-cyan">{_esc(t["target_department"])}</p></div>'
         f'    <div class="df-block"><label>近期活跃与扩产信号</label><p id="dos-signals">{_eh(t["active_signals_summary"])}</p></div>'
-        f'    <div class="df-block"><label>首通破冰核实问题</label><ol id="dos-questions" class="q-list">{q_items}</ol></div>'
+        f'    <div class="df-block"><label>初次联系需核实的问题</label><ol id="dos-questions" class="q-list">{q_items}</ol></div>'
         f'    <div class="df-block warn-block"><label>核实注意点 / 潜在障碍</label><p id="dos-watchouts">{_eh(t["watchouts"])}</p></div>'
+        f'    <div class="df-block"><label>风险时效分层（当前/近12月 vs 历史已结）</label><p id="dos-risk">{_esc(t.get("risk_tier_cn") or "未触发单企风险核验")} ｜ 当前：{ _esc(t.get("risk_current_summary") or "-") } ｜ 历史：{ _esc(t.get("risk_historical_summary") or "-") }</p></div>'
         f'    <div class="df-block"><label>主营业务画像</label><p id="dos-biz">{_eh(t["ai_business_summary"])}</p></div>'
         f'    <div class="df-block"><label>联网公开动态核验（{_esc(t["web_intel_date"])}）</label><p id="dos-web">{_esc(t["web_intel_summary"])}</p><div id="dos-urls" class="url-list">{url_links}</div></div>'
         f'    <div class="df-block"><label>资质与信号维度</label><p id="dos-quals" class="muted-small">资质：{_esc(quals_txt)} | 信号维度：{_esc(groups_txt)} | 信用代码：{_esc(t["socialCreditCode"])}</p></div>'
@@ -1092,7 +1110,7 @@ body::after {
 .hud-corner.bl { left: 10px; bottom: 10px; border-left-width: 2px; border-bottom-width: 2px; }
 .hud-corner.br { right: 10px; bottom: 10px; border-right-width: 2px; border-bottom-width: 2px; }
 .war-shell { max-width: 1920px; margin: 0 auto; padding: 12px 22px 40px; position: relative; }
-#sec-filter-bar, #sec-warroom, #sec-core, #sec-insights, #sec-caliber { scroll-margin-top: 64px; }
+#sec-filter-bar, #sec-warroom, #sec-follow-up, #sec-core, #sec-insights, #sec-caliber { scroll-margin-top: 64px; }
 
 /* Sticky Report Mode Top Navigation */
 .report-sticky-nav {
@@ -1428,6 +1446,22 @@ body[data-theme="porcelain-light"] .hud-label.primary .hud-label-t { text-shadow
 .insight-card { border-left: 2px solid var(--accent); background: var(--panel-deep); padding: 10px 12px; margin-bottom: 8px; font-size: 12px; }
 .insight-card strong { color: var(--accent-text); display: block; margin-bottom: 3px; letter-spacing: 0.04em; }
 .insight-interp { color: var(--muted); margin-top: 2px; }
+.tam-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.tam-card { background: var(--panel-deep); border: 1px solid var(--border); border-left: 3px solid var(--accent); padding: 10px 12px; }
+.tam-card.is-channel { border-left-color: var(--silver); }
+.tam-tag { font-size: 10.5px; color: var(--accent-text); font-weight: 700; letter-spacing: 0.05em; }
+.tam-val { font-family: var(--mono); font-size: 22px; font-weight: 700; color: var(--text-strong); margin: 2px 0 4px; }
+.tam-lbl { font-size: 12px; font-weight: 600; color: var(--text); }
+.tam-desc { font-size: 11px; color: var(--muted); margin-top: 2px; }
+.risk-kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.risk-kpi-card { background: var(--panel-deep); border: 1px solid var(--border); border-left: 3px solid var(--silver); padding: 9px 12px; }
+.risk-kpi-card.is-redline { border-left-color: var(--alert); background: var(--warn-bg); }
+.risk-kpi-card.is-watch { border-left-color: var(--accent); }
+.risk-kpi-card.is-hist { border-left-color: var(--green); }
+.risk-kpi-card.is-clean { border-left-color: var(--silver); }
+.risk-kpi-lbl { font-size: 11px; color: var(--muted); font-weight: 600; }
+.risk-kpi-val { font-family: var(--mono); font-size: 22px; font-weight: 700; color: var(--text-strong); margin: 2px 0; }
+.risk-kpi-sub { font-size: 10.5px; color: var(--muted-alt); }
 .dsl-details summary { cursor: pointer; color: var(--accent-text); font-size: 12px; font-weight: 600; margin-top: 10px; }
 .dsl-box { background: var(--panel-solid); color: var(--muted-alt); border: 1px solid var(--line); padding: 12px 14px; font-family: var(--mono); font-size: 11px; overflow-x: auto; white-space: pre-wrap; word-break: break-all; margin-top: 8px; }
 .is-hidden { display: none !important; }
@@ -1702,7 +1736,7 @@ body[data-theme="porcelain-light"] .hl-act { background: #f0ecfe; color: #4c2889
   .map-viewport .chart-card { display: block !important; }
   .command-deck, .center-subgrid, .two-col-grid { display: block !important; }
   .tac-panel, .chart-card, .kpi-card, .insight-card, .df-block { background: #fff !important; color: #0f172a !important; border: 1px solid #cbd5e1 !important; box-shadow: none !important; margin-bottom: 10px; break-inside: avoid; }
-  #sec-core, #sec-caliber { break-inside: auto !important; }
+  #sec-follow-up, #sec-core, #sec-caliber { break-inside: auto !important; }
   .tac-panel::before, .tac-panel::after { display: none !important; }
   .panel-title { background: #0f2942 !important; color: #fff !important; }
   .panel-sub, .kpi-label, .kpi-hint, .dossier-meta, .df-block label, .muted-small { color: #475569 !important; }
@@ -1726,6 +1760,53 @@ body[data-theme="porcelain-light"] .hl-act { background: #f0ecfe; color: #4c2889
   .data-table th { background: #0f2942 !important; color: #fff !important; padding: 4px 5px !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .data-table td { color: #0f172a !important; border-color: #cbd5e1 !important; padding: 4px 5px !important; word-break: break-word; overflow-wrap: anywhere; }
   .data-table tr { break-inside: avoid; }
+}
+.prospect-overview { display:grid; grid-template-columns: 1.05fr 1fr; gap:20px 40px; padding:18px 28px; margin:0 0 16px; background:var(--panel); }
+.prospect-overview dl { display:flex; flex-wrap:wrap; gap:16px 32px; align-items:center; margin:0; }
+.prospect-overview dt { color:var(--muted-alt); font-size:.81rem; }
+.prospect-overview dd { margin:1px 0 0; color:var(--text-strong); font-size:1.45rem; font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.prospect-guide { align-self:center; color:var(--muted-alt); font-size:.88rem; }
+.prospect-guide p { margin:0 0 8px; }
+.prospect-guide a { display:inline-block; margin:0 18px 4px 0; color:var(--accent-text); font-weight:700; text-decoration:underline; text-underline-offset:4px; }
+#sec-tam-sourcing { scroll-margin-top:80px; }
+@media screen {
+  body[data-view-layout="report"]::before, body[data-view-layout="report"]::after,
+  body[data-view-layout="report"] .hud-corner { display:none; }
+  body[data-view-layout="report"] .cmd-header { clip-path:none; padding:clamp(16px, 4vw, 40px) clamp(14px, 5vw, 58px) 20px; border:0; }
+  body[data-view-layout="report"] .cmd-header::before,
+  body[data-view-layout="report"] .kicker-pill::before { display:none; }
+  body[data-view-layout="report"] .cmd-title-wrap { min-width:0; }
+  body[data-view-layout="report"] .cmd-title-wrap h1 { font-size:clamp(1.5rem, 3vw, 2.65rem); letter-spacing:0; overflow-wrap:anywhere; max-width:30em; }
+  body[data-view-layout="report"] .cmd-abstract { font-size:clamp(.91rem, 1.2vw, 1.06rem); margin-top:9px; }
+  body[data-view-layout="report"] .kicker-pill { clip-path:none; padding:0; background:transparent; border:none; font-size:.79rem; }
+  body[data-view-layout="report"] .report-sticky-nav { clip-path:none; box-shadow:none; border:0; border-bottom:1px solid var(--border); }
+  body[data-view-layout="report"] .sticky-brand { flex:0 0 auto; padding-right:12px; }
+  body[data-theme="porcelain-light"][data-view-layout="report"] { background-image:none; }
+  body[data-theme="porcelain-light"][data-view-layout="report"][data-prospect-scene="channels"] .cmd-header {
+    background:#f6ede4; border-top:4px solid #a46138;
+  }
+  body[data-theme="porcelain-light"][data-view-layout="report"][data-prospect-scene="channels"] .prospect-overview {
+    background:#fffaf5; border-bottom:1px solid #dac8b9;
+  }
+  body[data-theme="porcelain-light"][data-view-layout="report"][data-prospect-scene="region"] .cmd-header {
+    background:#183c3a; color:#f0f7f4;
+  }
+  body[data-theme="porcelain-light"][data-view-layout="report"][data-prospect-scene="region"] .cmd-header :is(h1,.cmd-abstract,.cmd-meta,.kicker-pill) {
+    color:#f0f7f4;
+  }
+  body[data-theme="porcelain-light"][data-view-layout="report"][data-prospect-scene="region"] .prospect-overview {
+    background:#edf5f0; border-bottom:1px solid #c3dcd3;
+  }
+}
+@media screen and (max-width:760px) {
+  .prospect-overview { grid-template-columns:1fr; gap:12px; padding:14px; }
+  .prospect-overview dl { gap:8px 18px; }
+  body[data-view-layout="report"] .sticky-brand { display:none; }
+}
+@media print {
+  .prospect-guide { display:none; }
+  .prospect-overview { display:block; padding:8px 0; background:#fff; break-inside:avoid; }
+  .prospect-overview :is(dt,dd) { color:#0f172a; }
 }
 """
 
@@ -1791,7 +1872,7 @@ _BOOTSTRAP_JS = r"""(function(){
   var THEME_ORDER=['hud-obsidian','cyber-cyan','emerald-radar','royal-gold','porcelain-light'];
   var THEMES={
     'hud-obsidian':{
-      label:'暗夜战术橙', dot:'#ff9224', isLight:false,
+      label:'深色橙', dot:'#ff9224', isLight:false,
       chartPalette:['#ff9224','#d8e2ec','#9aa7b6','#ff2a3a','#64748b','#ffb868'],
       funnelColors:['#d8e2ec','#ff9224','#ff6f1e','#9aa7b6','#ff2a3a','#475569'],
       map2d:{
@@ -1825,7 +1906,7 @@ _BOOTSTRAP_JS = r"""(function(){
       }
     },
     'cyber-cyan':{
-      label:'深空星际蓝', dot:'#22d3ee', isLight:false,
+      label:'深色蓝', dot:'#22d3ee', isLight:false,
       chartPalette:['#22d3ee','#38bdf8','#a5f3fc','#f43f5e','#64748b','#818cf8'],
       funnelColors:['#bae6fd','#22d3ee','#0284c7','#7dd3fc','#f43f5e','#475569'],
       map2d:{
@@ -1859,7 +1940,7 @@ _BOOTSTRAP_JS = r"""(function(){
       }
     },
     'emerald-radar':{
-      label:'翡翠雷达绿', dot:'#10b981', isLight:false,
+      label:'深色绿', dot:'#10b981', isLight:false,
       chartPalette:['#10b981','#34d399','#a7f3d0','#fb7185','#64748b','#6ee7b7'],
       funnelColors:['#a7f3d0','#10b981','#059669','#6ee7b7','#fb7185','#475569'],
       map2d:{
@@ -1893,7 +1974,7 @@ _BOOTSTRAP_JS = r"""(function(){
       }
     },
     'royal-gold':{
-      label:'鎏金商务紫', dot:'#f5b942', isLight:false,
+      label:'深色紫', dot:'#f5b942', isLight:false,
       chartPalette:['#f5b942','#a78bfa','#fde68a','#fb7185','#64748b','#ddd6fe'],
       funnelColors:['#ddd6fe','#f5b942','#d97706','#c4b5fd','#fb7185','#475569'],
       map2d:{
@@ -1927,7 +2008,7 @@ _BOOTSTRAP_JS = r"""(function(){
       }
     },
     'porcelain-light':{
-      label:'晴空研报白', dot:'#0b5ca8', isLight:true,
+      label:'浅色', dot:'#0b5ca8', isLight:true,
       chartPalette:['#0b5ca8','#ea580c','#0284c7','#dc2626','#64748b','#0f766e'],
       funnelColors:['#0f2942','#0b5ca8','#ea580c','#475569','#dc2626','#94a3b8'],
       map2d:{
@@ -1983,7 +2064,7 @@ _BOOTSTRAP_JS = r"""(function(){
           matched_group_count:r.hits_count, composite_score:r.score,
           matched_filter_groups:Array.isArray(r.groups_cn)?r.groups_cn:[], qualifications:r.quals||[], ai_business_summary:r.reason,
           match_reason:r.reason, scenario_pain_fit:r.pain, target_department:r.dept,
-          active_signals_summary:(r.enrich==='recall_only'?'基础名录覆盖（可按需补充企业规模、注册资本与经营明细）':(r.enrich==='filter_tagged'?'高筛集合打标（已标定资质属性与规模注资分档）':'已完成基础企业画像对齐')),
+          active_signals_summary:(r.enrich==='recall_only'?'基础名录覆盖（可按需补充企业规模、注册资本与经营明细）':(r.enrich==='filter_tagged'?'含资质与规模分组':'已完成基础企业画像对齐')),
           first_call_questions:['确认贵司对应产线/场景当前现有方案及技术对接部门。'],
           watchouts:r.watchouts, web_intel_summary:'-', web_intel_urls:[], web_intel_date:'-'
         };
@@ -2008,6 +2089,7 @@ _BOOTSTRAP_JS = r"""(function(){
     setText('dos-dept', target.target_department);
     setText('dos-signals', target.active_signals_summary);
     setText('dos-watchouts', target.watchouts);
+    setText('dos-risk', (target.risk_tier_cn||'未触发单企风险核验')+' ｜ 当前：'+(target.risk_current_summary||'-')+' ｜ 历史：'+(target.risk_historical_summary||'-'));
     setText('dos-biz', target.ai_business_summary);
     setText('dos-web', target.web_intel_summary);
     var quals=(target.qualifications && target.qualifications.length)?target.qualifications.join('、'):'-';
@@ -2295,7 +2377,7 @@ _BOOTSTRAP_JS = r"""(function(){
       var chip=chips[k];
       var cname=chip.getAttribute('data-city-chip')||'all';
       if(cname==='all'){
-        chip.textContent='全部战区 ('+noCityRecs.length+')';
+        chip.textContent='全部地区 ('+noCityRecs.length+')';
         chip.classList.toggle('is-active', state.city==='all');
       }else{
         var cnt=counts[cname]||0;
@@ -2321,7 +2403,7 @@ _BOOTSTRAP_JS = r"""(function(){
       empty.className='panel-sub';
       empty.textContent='当前筛选条件下暂无匹配企业，可点击「重置条件」放宽条件。';
       listEl.appendChild(empty);
-      setText('queue-title', '优先攻坚客户队列（0 家）');
+      setText('queue-title', '筛查对象速览（0 家）');
       return {firstCid:null, hasSelected:false};
     }
     var firstCid=slice[0].cid;
@@ -2358,7 +2440,7 @@ _BOOTSTRAP_JS = r"""(function(){
       btn.addEventListener('click', (function(cidVal){return function(){renderDossier(cidVal);};})(t.cid));
       listEl.appendChild(btn);
     }
-    setText('queue-title', sorted.length>slice.length?('优先攻坚客户队列（前 '+slice.length+' / 共 '+sorted.length+' 家）'):('优先攻坚客户队列（'+sorted.length+' 家）'));
+    setText('queue-title', sorted.length>slice.length?('筛查对象速览（前 '+slice.length+' / 共 '+sorted.length+' 家）'):('筛查对象速览（'+sorted.length+' 家）'));
     return {firstCid:firstCid, hasSelected:hasSelected};
   }
 
@@ -2395,10 +2477,10 @@ _BOOTSTRAP_JS = r"""(function(){
       tbody.appendChild(tr);
     }
 
-    setText('core-table-title', (showIsoOnly?'同业与筛选命中清单（共 ':'目标客户跟进清单（匹配 ')+tableRows.length+' 家）');
+    setText('core-table-title', (showIsoOnly?'同业与筛选命中清单（共 ':'筛后直客候选名录（匹配 ')+tableRows.length+' 家）');
     setText('ops-filter-status',
-      '当前战区：'+(state.city==='all'?'全部城市':state.city)
-      +' | 分档：'+(state.tier==='all'?'全部':(state.tier==='isolated'?'隔离池':state.tier+'级'))
+      '当前地区：'+(state.city==='all'?'全部城市':state.city)
+      +' | 分档：'+(state.tier==='all'?'全部':(state.tier==='isolated'?'另列企业':state.tier+'级'))
       +(state.scale!=='all'?' | 规模：'+state.scale:'')
       +(state.capital!=='all'?' | 注资筛选已激活':'')
       +' | 清单命中：'+tableRows.length+' 家（当前显示 '+(slice.length?(start+1)+'–'+(start+slice.length):'0')+'）');
@@ -2422,7 +2504,7 @@ _BOOTSTRAP_JS = r"""(function(){
       }
       if(matchedRecs[i].enrich==='recall_only'){recallCnt++;}
     }
-    setText('flt-match-summary', '当前命中：'+matchedRecs.length+' / '+ALL_RECS.length+' 家（核心客户 '+coreCnt+' · A 级 '+tierACnt+'）');
+    setText('flt-match-summary', '当前命中：'+matchedRecs.length+' / '+ALL_RECS.length+' 家（直客候选 '+coreCnt+' · A 级 '+tierACnt+'）');
     var noteEl=el('flt-coverage-note');
     if(noteEl){
       var totalRecall=0, totalTagged=0, totalEnriched=0;
@@ -2433,23 +2515,23 @@ _BOOTSTRAP_JS = r"""(function(){
       }
       if((state.scale!=='all' && state.scale!=='未补全') || (state.capital!=='all' && state.capital!=='unknown') || (state.industry!=='all' && state.industry!=='未补全') || state.qual!=='all'){
         if(totalRecall>0){
-          noteEl.textContent='当前按企业体量/资质条件精准筛选，共锁定 '+matchedRecs.length+' 家已核实或集合打标客户（其余 '+totalRecall+' 家基础名录暂未补充体量字段，可切换「待深挖」查看）。';
-          noteEl.style.color='#7dd3fc';
+          noteEl.textContent='按当前规模及资质条件找到 '+matchedRecs.length+'  家企业。另有 '+totalRecall+'  家暂缺相关资料，可切换至「仅有基础资料」查看。';
+          noteEl.style.color='var(--accent-text)';
         }else{
-          noteEl.textContent='当前条件下精准锁定 '+matchedRecs.length+' 家企业；3D/2D 区域分布地图、区域筹码、攻坚队列与跟进清单已同步联动。';
+          noteEl.textContent='当前条件下找到 '+matchedRecs.length+' 家企业。地图和名单已更新。';
           noteEl.style.color='var(--accent-text)';
         }
       }else{
         if(totalTagged>0 && totalRecall===0){
           noteEl.textContent=totalEnriched>0
-            ?('头部 '+totalEnriched+' 家已完成单企深度画像，其余 '+totalTagged+' 家已通过高筛条件组集合核验完成全池资质、经营属性、规模与注册资本分档打标，支持全池 7 维实时筛选。')
-            :('本批 '+ALL_RECS.length+' 家企业已通过高筛条件组集合核验完成全池资质、经营属性、规模与注册资本分档打标，支持全池 7 维实时分层筛选。');
+            ?('其中 '+totalEnriched+' 家已完成单企深度画像，其余 '+totalTagged+' 家已补充资质、经营属性、规模与注册资本分组，可按上方条件筛选。')
+            :('本批 '+ALL_RECS.length+' 家企业已补充资质、经营属性、规模与注册资本分组，可按上方条件筛选。');
         }else if(totalTagged>0 && totalRecall>0){
-          noteEl.textContent='头部 '+totalEnriched+' 家单企深度画像；'+totalTagged+' 家高筛集合打标；其余 '+totalRecall+' 家为基础名录覆盖。';
+          noteEl.textContent='其中 '+totalEnriched+' 家单企深度画像；'+totalTagged+' 家已补充筛选字段；其余 '+totalRecall+' 家为基础名录覆盖。';
         }else{
           noteEl.textContent=totalRecall>0
-            ?('头部 '+(ALL_RECS.length-totalRecall)+' 家重点客户已核验企业规模、注册资本与资质标签；其余 '+totalRecall+' 家为基础名录覆盖，可按需定向补充经营详情。')
-            :('本批 '+ALL_RECS.length+' 家企业均已对齐基础画像属性，支持按规模、注资与行业实时分层筛选。');
+            ?('其中 '+(ALL_RECS.length-totalRecall)+' 家重点客户已核验企业规模、注册资本与资质标签；其余 '+totalRecall+' 家为基础名录覆盖，可按需定向补充经营详情。')
+            :('本批 '+ALL_RECS.length+' 家企业均有基础资料，可按规模、注册资本与行业筛选。');
         }
         noteEl.style.color='';
       }
@@ -2507,8 +2589,8 @@ _BOOTSTRAP_JS = r"""(function(){
   }
 
   function exportFilteredCSV(){
-    var headers=['编号','优先级','分档','企业名称','商业角色','省份','城市','国标行业','企业规模','注册资本','资质标签','命中信号组数','综合评分','核心推荐原因','场景与痛点契合点','建议切入部门','核实注意点','画像覆盖深度'];
-    var ENRICH_CN={standard:'深度画像',deep:'全景深度画像',light:'轻量画像',base_only:'工商照面核验',recall_only:'基础名录覆盖',none:'基础名录覆盖'};
+    var headers=['编号','优先级','分档','企业名称','商业角色','省份','城市','国标行业','企业规模','注册资本','资质标签','命中信号组数','综合评分','风险时效分层','核心推荐原因','场景与痛点契合点','建议切入部门','核实注意点','画像覆盖深度'];
+    var ENRICH_CN={standard:'深度画像',deep:'全景深度画像',light:'轻量画像',base_only:'工商照面核验',filter_tagged:'已补充筛选字段',recall_only:'基础名录覆盖',none:'基础名录覆盖'};
     function csvCell(v){
       var s=(v===null||v===undefined)?'':String(v);
       if(/^[=+\-@\t\r]/.test(s)){s="'"+s;}
@@ -2521,7 +2603,7 @@ _BOOTSTRAP_JS = r"""(function(){
       lines.push([
         r.cid, r.prio_cn, r.tier_cn||r.tier, r.name, r.role, r.prov, r.city,
         r.industry, r.scale, r.cap_disp, (r.quals||[]).join(' / '), r.hits_count,
-        r.score, r.reason, r.pain, r.dept, r.watchouts, ENRICH_CN[r.enrich]||'基础名录覆盖'
+        r.score, r.risk_tier_cn||'未触发单企风险核验', r.reason, r.pain, r.dept, r.watchouts, ENRICH_CN[r.enrich]||'基础名录覆盖'
       ].map(csvCell).join(','));
     }
     var blob=new Blob(['\uFEFF'+lines.join('\r\n')], {type:'text/csv;charset=utf-8;'});
@@ -2562,7 +2644,7 @@ _BOOTSTRAP_JS = r"""(function(){
     var isHudScreen=(state.layout==='hud-screen');
     var tBtns=document.querySelectorAll('[data-layout-toggle]');
     for(var i=0;i<tBtns.length;i++){
-      tBtns[i].textContent=isHudScreen?'缩小为报告视图':'全屏 HUD 大屏';
+      tBtns[i].textContent=isHudScreen?'缩小为报告视图':'全屏地图';
       tBtns[i].setAttribute('aria-pressed', isHudScreen?'true':'false');
       tBtns[i].classList.toggle('is-active', isHudScreen);
     }
@@ -2574,7 +2656,7 @@ _BOOTSTRAP_JS = r"""(function(){
     var cleanBtn=el('hud-clean-toggle');
     if(cleanBtn){
       cleanBtn.classList.toggle('is-active', !!state.hudPanels.clean);
-      cleanBtn.textContent=state.hudPanels.clean?'显示浮窗':'纯净大屏';
+      cleanBtn.textContent=state.hudPanels.clean?'显示工具栏':'收起工具栏';
     }
   }
   function setHudPanel(key, open){
@@ -2679,7 +2761,7 @@ _BOOTSTRAP_JS = r"""(function(){
     if(state.layout!=='report'){return;}
     var links=document.querySelectorAll('.report-sticky-nav .cmd-nav');
     if(!links.length){return;}
-    var secIds=['#sec-filter-bar','#sec-warroom','#sec-core','#sec-insights','#sec-caliber'];
+    var secIds=['#sec-filter-bar','#sec-warroom','#sec-follow-up','#sec-core','#sec-insights','#sec-caliber'];
     var activeHref=secIds[0];
     var probe=window.scrollY+110;
     for(var i=0;i<secIds.length;i++){
@@ -2717,7 +2799,7 @@ _BOOTSTRAP_JS = r"""(function(){
     syncLayoutSizes();
   }
 
-  var initTheme='hud-obsidian';
+  var initTheme=document.body.getAttribute('data-theme') || 'porcelain-light';
   try{
     var savedTheme=localStorage.getItem('handaas_warroom_theme');
     if(savedTheme && THEMES[savedTheme]){initTheme=savedTheme;}
@@ -2725,31 +2807,25 @@ _BOOTSTRAP_JS = r"""(function(){
   state.theme=initTheme;
   document.body.setAttribute('data-theme', initTheme);
 
-  // Enter Full-Viewport HUD Big-Screen Mode before Frame 0 so safe insets measure 100vw x 100vh accurately
   if(window.innerWidth<1180){
     state.hudPanels.left=false; state.hudPanels.right=false;
   }
-  state.layout='hud-screen';
-  document.body.setAttribute('data-view-layout','hud-screen');
   document.body.setAttribute('data-hud-filter', state.hudPanels.filter?'open':'closed');
   document.body.setAttribute('data-hud-left', state.hudPanels.left?'open':'closed');
   document.body.setAttribute('data-hud-right', state.hudPanels.right?'open':'closed');
   document.body.setAttribute('data-hud-clean','0');
   syncTopOffset();
 
-  // Initialize HUD Stage (falls back cleanly to 2D SVG/ECharts Report View if unavailable)
+  // Keep the planar report map visible on open. The perspective map is optional.
   var initGeo=computeFilteredGeo(ALL_RECS);
   hudCtrl=initHudMap(initGeo, ALL_RECS);
   applyTheme(initTheme, false);
-  if(hudCtrl){
-    setMapDimension('hud');
-    setLayoutMode('hud-screen');
-  }else{
+  if(!hudCtrl){
     var d3Btn=document.querySelector('[data-dim-btn="hud"]');
     if(d3Btn){d3Btn.style.display='none';}
-    setMapDimension('2d');
-    setLayoutMode('report');
   }
+  setMapDimension('2d');
+  refreshHudButtons();
 
   var resizeTimer=null;
   window.addEventListener('resize',function(){
@@ -2801,7 +2877,9 @@ _BOOTSTRAP_JS = r"""(function(){
   var layoutBtns=document.querySelectorAll('[data-layout-toggle]');
   for(var li=0;li<layoutBtns.length;li++){
     layoutBtns[li].addEventListener('click',function(){
-      setLayoutMode(state.layout==='hud-screen'?'report':'hud-screen');
+      var entering=state.layout!=='hud-screen';
+      if(entering && hudCtrl){setMapDimension('hud');}
+      setLayoutMode(entering?'hud-screen':'report');
     });
   }
   var hudPanelBtns=document.querySelectorAll('[data-hud-toggle]');
@@ -2983,6 +3061,226 @@ _BOOTSTRAP_JS = r"""(function(){
 })();"""
 
 
+def _build_pm_data_insights(
+    report: Mapping[str, Any],
+    core: Mapping[str, Any],
+    gmap: Mapping[str, str],
+) -> list[dict[str, str]]:
+    """Build strictly evidence-first (先讲依据，再说结论) insights for prospect-mining reports."""
+    items: list[dict[str, str]] = []
+    scope, _ = analyze_follow_up_scope(core)
+    coverage, priority, review = follow_up_copy(scope)
+    items.append({
+        "index": "01",
+        "topic": "候选覆盖、跟进分档与复核进度",
+        "tag": "跟进分档",
+        "tone": "info",
+        "evidence": coverage + priority,
+        "conclusion": review + EVIDENCE_BOUNDARY,
+    })
+
+    # 2. TAM/SAM & Multi-channel sourcing headroom (when available)
+    tam_funnel = core.get("tam_funnel") or []
+    sourcing_stats = core.get("sourcing_channel_stats") or []
+    if tam_funnel or sourcing_stats:
+        tam_bits = [
+            f"{st.get('tier_tag') or st.get('label')} {int(st['total']):,} 家"
+            for st in tam_funnel[:3]
+            if isinstance(st, Mapping) and isinstance(st.get("total"), int)
+        ]
+        src_bits = [
+            f"{sst.get('label')}全库 {int(sst['pool_total']):,} 家（本批采样 {int(sst.get('fetched') or 0)} 家）"
+            for sst in sourcing_stats[:3]
+            if isinstance(sst, Mapping) and isinstance(sst.get("pool_total"), int)
+        ]
+        ev_parts = []
+        if tam_bits:
+            ev_parts.append("，".join(tam_bits))
+        if src_bits:
+            ev_parts.append("各来源的候选数量如下。" + "；".join(src_bits))
+        if ev_parts:
+            items.append({
+                "index": f"{len(items) + 1:02d}",
+                "topic": "各地区、行业和渠道的候选企业数",
+                "tag": "增量空间",
+                "tone": "opportunity",
+                "evidence": "；".join(ev_parts) + "。",
+                "conclusion": "继续补充名单时，分别核对生产工厂、区域经销商和参展企业，并按统一社会信用代码去重。",
+            })
+
+    # 3. Regional & Industry concentration from real insights/records
+    raw_ins = [it for it in (report.get("insights") or []) if isinstance(it, Mapping)]
+    for it in raw_ins[:4]:
+        feat = humanize_signal_text(str(it.get("feature") or "").strip(), custom_map=gmap)
+        ev_t = humanize_signal_text(str(it.get("evidence") or "").strip(), custom_map=gmap)
+        co_t = humanize_signal_text(str(it.get("interpretation") or "").strip(), custom_map=gmap)
+        if not ev_t or not co_t or not re.search(r"\d", ev_t):
+            continue
+        if len(ev_t) < 16 or ev_t == co_t:
+            continue
+        co_clean = co_t.strip()
+        if not co_clean.endswith(("。", "！", "?")):
+            co_clean += "。"
+        if not ev_t.endswith(("。", "！", "?")):
+            ev_t += "。"
+        items.append({
+            "index": f"{len(items) + 1:02d}",
+            "topic": feat or "核心客群分布洞察",
+            "tag": "结构聚焦",
+            "tone": "info",
+            "evidence": ev_t,
+            "conclusion": co_clean,
+        })
+        if len(items) >= 4:
+            break
+
+    # 4. Risk dual-track stratification (when available)
+    rs = core.get("risk_stratification_summary") if isinstance(core.get("risk_stratification_summary"), Mapping) else {}
+    checked_n = int(rs.get("checked_count") or 0)
+    if checked_n > 0:
+        red_n = int(rs.get("redline_excluded_count") or 0)
+        watch_n = int(rs.get("current_watch_count") or 0)
+        hist_n = int(rs.get("historical_only_preserved_count") or 0)
+        clean_n = int(rs.get("clean_count") or 0)
+        cutoff = str(rs.get("cutoff_date") or "近12个月")
+        ev = (
+            f"以 {cutoff} 为时效切分点对 {checked_n} 家重点目标客户核查风险记录："
+            f"当前高风险事项 {red_n} 家、近期事项待核 {watch_n} 家、仅有历史已结记录 {hist_n} 家、核查范围内未发现所列事项 {clean_n} 家。"
+        )
+        conc = (
+            f"对当前高风险事项按案号复核，历史已结事项另列。"
+            f"涉及账期或预付款时，逐户核实近期履行状态。"
+        )
+        items.append({
+            "index": f"{len(items) + 1:02d}",
+            "topic": "重点客群风险核查（当前与历史事项）",
+            "tag": "近期事项待核" if red_n > 0 or watch_n > 0 else "风险记录",
+            "tone": "warn" if (red_n > 0 or watch_n > 0) else "info",
+            "evidence": ev,
+            "conclusion": conc,
+        })
+
+    # Re-index cleanly
+    for idx, x in enumerate(items, 1):
+        x["index"] = f"{idx:02d}"
+    return items
+
+
+_PM_HL_RE = re.compile(
+    r"(?P<logic>(?:^|[，,；;])(?:基于|根据|依据|结合|对照|可以看出|可以分析出|可以判断|由此可见|说明))"
+    r"|(?P<risk>高危红线|坏账隐患|泄密风险|风控隔离|拦截)"
+    r"|(?P<pos>客群纯度高|精准分层|保护性保留|当期与历史双清洁|当期清洁|优质潜客|避免误杀|避免了误杀)"
+    r"|(?P<opp>优先攻坚|滚雪球扩样|规模触达效应|高转化细分场景|属地化陌拜|三通道并行|增量空间)"
+    r"|(?P<num>(?:约\s*)?\d[\d,]*(?:\.\d+)?\s*(?:%|％|家|组|条|项)|\d{4}-\d{2}-\d{2}|近\s*12\s*个月|[AB]\s*级)"
+    r"|(?P<ent>「[^」]{2,26}」)"
+)
+
+
+def _highlight_pm_sentence_html(sentence: str) -> str:
+    cls_map = {
+        "logic": "hl-logic",
+        "risk": "hl-risk",
+        "pos": "hl-pos",
+        "opp": "hl-opp",
+        "num": "hl-num",
+        "ent": "hl-ent",
+    }
+    out = []
+    pos = 0
+    for m in _PM_HL_RE.finditer(sentence):
+        if m.start() > pos:
+            out.append(_esc(sentence[pos : m.start()]))
+        k = m.lastgroup or ""
+        t = m.group(0)
+        if k == "logic" and t[0] in "，,；;":
+            out.append(_esc(t[0]))
+            out.append(f'<span class="hl-logic">{_esc(t[1:])}</span>')
+        elif k in cls_map:
+            out.append(f'<span class="{cls_map[k]}">{_esc(t)}</span>')
+        else:
+            out.append(_esc(t))
+        pos = m.end()
+    if pos < len(sentence):
+        out.append(_esc(sentence[pos:]))
+    return "".join(out)
+
+
+def _highlight_pm_sentence_md(sentence: str) -> str:
+    out = []
+    pos = 0
+    for m in _PM_HL_RE.finditer(sentence):
+        if m.start() > pos:
+            out.append(sentence[pos : m.start()])
+        k = m.lastgroup or ""
+        t = m.group(0)
+        if k == "logic" and t[0] in "，,；;":
+            out.append(t[0])
+            out.append(f"**{t[1:]}**")
+        elif k in ("logic", "risk", "pos", "opp", "num"):
+            out.append(f"**{t}**")
+        else:
+            out.append(t)
+        pos = m.end()
+    if pos < len(sentence):
+        out.append(sentence[pos:])
+    return "".join(out)
+
+
+def _fuse_pm_sentence(ev: str, co: str, _idx_zero: int) -> str:
+    ev = scrub_public_copy(ev).strip("。；;，, ")
+    co = scrub_public_copy(co).strip("。；;，, ")
+    return "。".join(part for part in (ev, co) if part) + "。"
+
+
+def _render_pm_data_insights_html(items: Sequence[Mapping[str, str]]) -> str:
+    if not items:
+        return ""
+    rows = []
+    for i, it in enumerate(items):
+        tone = _esc(it.get("tone") or "info")
+        sent = _fuse_pm_sentence(it["evidence"], it["conclusion"], i)
+        rows.append(
+            f'<div class="pm-ins-item tone-{tone}">'
+            f'<span class="pm-ins-num">{_esc(it["index"])}</span>'
+            f'<div class="pm-ins-body">'
+            f'<div class="pm-ins-top">'
+            f'<span class="pm-ins-topic">{_esc(it["topic"])}</span>'
+            f'<span class="pm-ins-tag">{_esc(it["tag"])}</span>'
+            f'</div>'
+            f'<p class="pm-ins-sent">{_highlight_pm_sentence_html(sent)}</p>'
+            f'</div>'
+            f'</div>'
+        )
+    return (
+        '<section id="v2-data-insights" class="tac-panel pm-insights-panel">'
+        '<div class="panel-head" style="margin-bottom:10px;">'
+        '<h3 class="panel-title">本批筛选结果</h3>'
+        '</div>'
+        f'<div class="pm-ins-list">{"".join(rows)}</div>'
+        '</section>'
+    )
+
+
+def _render_pm_data_insights_md(items: Sequence[Mapping[str, str]]) -> str:
+    if not items:
+        return ""
+    lines = ["## 数据洞察", ""]
+    for i, it in enumerate(items, 1):
+        sent = _fuse_pm_sentence(it["evidence"], it["conclusion"], i - 1)
+        lines.append(f"{i}. **{it['index']}｜{it['topic']}**（{it['tag']}）：{_highlight_pm_sentence_md(sent)}")
+    lines.append("")
+    return "\n".join(lines)
+
+
+def _market_scope_label(text: str) -> str:
+    return (
+        text.replace("大盘（在营）", "（在营）")
+        .replace("在营大盘", "在营企业")
+        .replace("零导出即时摸底 ", "")
+        .replace("存续在营企业总盘", "在营企业")
+    )
+
+
 def render_html(
     report: dict[str, Any],
     *,
@@ -2990,9 +3288,10 @@ def render_html(
     china_geo_path: Path | None = None,
     hud_geo_path: Path | None = None,
 ) -> str:
-    """Render report JSON into a self-contained HUD war-room HTML: static SVG first, then the perspective HUD battle map."""
+    """Render a standalone prospect report with a static map and optional filters."""
+    report = refresh_follow_up_summary(report)
     core = report.get("core_analysis") or {}
-    semantic = core.get("semantic_review") or {}
+    scope, shortlist = analyze_follow_up_scope(core)
     caliber = report.get("caliber") or {}
     ds = report.get("data_source") or {}
     qr = ds.get("quality_report") or {}
@@ -3010,7 +3309,9 @@ def render_html(
 
     # Build unified target dossiers for right rail + JS interactivity
     targets_payload: list[dict[str, Any]] = []
-    for c in core_prospects[:80]:
+    shortlist_ids = set(scope["shortlist_candidate_ids"])
+    queue_prospects = list(shortlist) + [c for c in core_prospects if c.get("candidate_id") not in shortlist_ids]
+    for c in queue_prospects[:80]:
         cid = str(c.get("candidate_id") or "")
         targets_payload.append(_build_target_payload(c, resolved_by_id.get(cid, (c.get("province") or "-", c.get("city") or "-", None)), is_isolated=False, gmap=gmap))
     for c in isolated[:40]:
@@ -3036,7 +3337,7 @@ def render_html(
     focus_active = " is-active" if default_view == "focus" else ""
     nat_active = " is-active" if default_view == "national" else ""
     total_all_city_recs = sum(cm["total_all"] for cm in map_meta["cities"])
-    city_chips_html = f'<button type="button" class="city-chip is-active" data-city-chip="all">全部战区 ({total_all_city_recs})</button>' + "".join(
+    city_chips_html = f'<button type="button" class="city-chip is-active" data-city-chip="all">全部地区 ({total_all_city_recs})</button>' + "".join(
         f'<button type="button" class="city-chip" data-city-chip="{_esc(cm["city"])}">{_esc(cm["city"])} ({cm["total_all"]})</button>'
         for cm in map_meta["cities"][:18]
     )
@@ -3083,7 +3384,7 @@ def render_html(
     target_pos_value = f"{size_txt}（参考生态：{bench_txt}）" if bench_txt else f"{size_txt}{kw_line}"
     dir_box_html = (
         f'<div class="chart-card">'
-        f'  <div class="chart-head"><h4 class="chart-title">目标客户画像定位</h4><p class="chart-sub">聚焦核心落地场景与关键决策人，提升首轮转化率</p></div>'
+        f'  <div class="chart-head"><h4 class="chart-title">目标客户画像定位</h4><p class="chart-sub">提供首通沟通的场景与部门参考</p></div>'
         f'  <div class="brief-box">'
         f'    <div class="brief-kv"><label>核心落地场景</label><span>{_esc(scenarios_txt)}</span></div>'
         f'    <div class="brief-kv"><label>目标客群画像</label><span>{_esc(target_pos_value)}</span></div>'
@@ -3125,7 +3426,7 @@ def render_html(
         cid = str(c.get("candidate_id") or "")
         prov, city, coord = resolved_by_id.get(cid, (c.get("province") or "-", c.get("city") or "-", None))
         tier = str(c.get("tier") or "")
-        prio = str(c.get("priority") or ("P0" if tier == "A" else ("P3" if is_isolated else "P1")))
+        prio = str(c.get("priority") or ("P3" if is_isolated else "-"))
         prio_cn = str(c.get("priority_cn") or c.get("tier_cn") or ("P3-隔离暂缓" if is_isolated else "-"))
         hits_count = c.get("matched_group_count")
         if hits_count is None or hits_count == "":
@@ -3145,6 +3446,8 @@ def render_html(
         reason_cn = humanize_signal_text(c.get("match_reason") or "-", custom_map=gmap)
         groups_cn = _localize_group_list(c.get("matched_filter_groups") or c.get("recall_channels") or [], gmap)
         s_blob = f"{cid} {c.get('name','')} {prov} {city} {c.get('industry','')} {scale_cap} {' '.join(quals)} {' '.join(groups_cn)} {reason_cn}".lower()
+        dr = c.get("risk_dual_track") if isinstance(c.get("risk_dual_track"), dict) else {}
+        risk_tier_cn = str(dr.get("risk_tier_cn") or "未触发单企风险核验") if dr.get("risk_checked") else "未触发单企风险核验"
         return {
             "cid": cid,
             "prio": prio,
@@ -3170,6 +3473,7 @@ def render_html(
             "quals": quals,
             "groups_cn": groups_cn,
             "enrich": _infer_enrich_level(c),
+            "risk_tier_cn": risk_tier_cn,
             "reason": reason_cn,
             "pain": c.get("scenario_pain_fit") or "-",
             "dept": c.get("target_department") or "-",
@@ -3215,17 +3519,131 @@ def render_html(
         row_attrs=core_row_attrs,
     )
 
+    priority_table_html = _html_table(
+        ["顺序", "编号", "企业名称", "跟进分档", "排序依据", "复核进度"],
+        [
+            [
+                index,
+                c.get("candidate_id"),
+                c.get("name"),
+                c.get("priority") or "-",
+                "、".join(_localize_group_list(c.get("matched_filter_groups") or [], gmap))
+                or humanize_signal_text(c.get("match_reason") or "-", custom_map=gmap),
+                follow_up_status(c),
+            ]
+            for index, c in enumerate(shortlist, 1)
+        ],
+        table_id="follow-up-shortlist",
+    )
+    _, priority_text, review_text = follow_up_copy(scope)
+
     # Insights & Summary
     summary_text = humanize_signal_text(report.get("summary") or "", custom_map=gmap)
     exec_points = [humanize_signal_text(p, custom_map=gmap) for p in (report.get("executive_summary") or [])]
     pts_html = "".join(f"<li>{_eh(p)}</li>" for p in exec_points)
     insights = report.get("insights") or []
-    insight_cards = "".join(
-        f'<div class="insight-card"><strong>{_esc(humanize_signal_text(it.get("feature"), custom_map=gmap))}</strong>'
-        f'<div>证据：{_eh(humanize_signal_text(it.get("evidence"), custom_map=gmap))}</div>'
-        f'<div class="insight-interp">解读：{_eh(humanize_signal_text(it.get("interpretation"), custom_map=gmap))}</div></div>'
-        for it in insights
-    )
+    insight_cards = []
+    for it in insights:
+        feature = humanize_signal_text(it.get("feature"), custom_map=gmap)
+        evidence = humanize_signal_text(it.get("evidence"), custom_map=gmap)
+        interpretation = humanize_signal_text(it.get("interpretation"), custom_map=gmap)
+        if feature == "大盘容量摸底与多通道获客渗透空间":
+            feature = "区域企业规模与渠道检索"
+            evidence = _market_scope_label(evidence)
+            if interpretation == (
+                "先以零导出即时容量摸底校准区域与行业大盘，再联动工厂/渠道/展商多通道精准补召回，"
+                "既能把握宏观市场天花板，也能快速锁定高活跃度目标企业。"
+            ):
+                interpretation = "先对照区域及行业企业数量，再分别核对各渠道的本批样本。"
+        insight_cards.append(
+            f'<div class="insight-card"><strong>{_esc(feature)}</strong>'
+            f'<div>依据：{_eh(evidence)}</div>'
+            f'<div class="insight-interp">{_eh(interpretation)}</div></div>'
+        )
+
+    pm_insights_items = _build_pm_data_insights(report, core, gmap)
+    pm_insights_html = _render_pm_data_insights_html(pm_insights_items)
+
+    # TAM/SAM Macro Sizing & Multi-Channel Sourcing section (only rendered when populated)
+    tam_funnel = core.get("tam_funnel") or []
+    sourcing_stats = core.get("sourcing_channel_stats") or []
+    tam_sourcing_html = ""
+    if tam_funnel or sourcing_stats:
+        cards: list[str] = []
+        for st in tam_funnel:
+            if isinstance(st.get("total"), int):
+                cards.append(
+                    f'<div class="tam-card">'
+                    f'<div class="tam-tag">企业范围</div>'
+                    f'<div class="tam-val">{int(st["total"]):,} 家</div>'
+                    f'<div class="tam-lbl">{_esc(_market_scope_label(st.get("label") or "-"))}</div>'
+                    f'<div class="tam-desc">{_esc(_market_scope_label(st.get("rationale") or ""))}</div>'
+                    f'</div>'
+                )
+        for sst in sourcing_stats:
+            pt = sst.get("pool_total")
+            pt_disp = f"{int(pt):,} 家" if isinstance(pt, int) else "-"
+            cards.append(
+                f'<div class="tam-card is-channel">'
+                f'<div class="tam-tag">本批查看 {int(sst.get("fetched") or 0)} 家</div>'
+                f'<div class="tam-val">{_esc(pt_disp)}</div>'
+                f'<div class="tam-lbl">{_esc(sst.get("label") or "-")}</div>'
+                f'<div class="tam-desc">{_esc(sst.get("purpose") or "")}</div>'
+                f'</div>'
+            )
+        if cards:
+            tam_sourcing_html = (
+                f'<section id="sec-tam-sourcing" class="tac-panel">'
+                f'  <div class="panel-head">'
+                f'    <h3 class="panel-title">各渠道检索范围和样本数</h3>'
+                f'    <span class="panel-sub">企业可能同时出现在多个渠道，各渠道数量分别统计</span>'
+                f'  </div>'
+                f'  <div class="tam-grid">{"".join(cards)}</div>'
+                f'</section>'
+            )
+
+    # Current vs Historical Risk Stratification section (only rendered when >=1 enterprise risk-checked)
+    risk_summary = core.get("risk_stratification_summary") or {}
+    risk_section_html = ""
+    if int(risk_summary.get("checked_count") or 0) > 0:
+        r_checked = int(risk_summary.get("checked_count") or 0)
+        r_red = int(risk_summary.get("redline_excluded_count") or 0)
+        r_watch = int(risk_summary.get("current_watch_count") or 0)
+        r_hist = int(risk_summary.get("historical_only_preserved_count") or 0)
+        r_clean = int(risk_summary.get("clean_count") or 0)
+        r_cut = str(risk_summary.get("cutoff_date") or "近12个月")
+        audit_rows_raw = risk_summary.get("audit_rows") or []
+        audit_table_rows = [
+            [
+                row.get("candidate_id", "-"),
+                row.get("name", "-"),
+                row.get("risk_tier_cn", "-"),
+                row.get("current_summary", "-"),
+                row.get("historical_summary", "-"),
+                row.get("disposition", "-"),
+            ]
+            for row in audit_rows_raw[:20]
+        ]
+        audit_tbl_html = _html_table(
+            ["编号", "企业名称", "风险时效分层", "当前存续 / 近12个月风险", "12个月前历史 / 已移出风险", "核查结果"],
+            audit_table_rows,
+            table_id="risk-dual-table",
+        ) if audit_table_rows else '<p class="panel-sub">本次核验企业当前及历史维度均未检出异常或涉诉记录。</p>'
+        risk_section_html = (
+            f'<section id="sec-risk-dual" class="tac-panel">'
+            f'  <div class="panel-head">'
+            f'    <h3 class="panel-title">客户风险核查</h3>'
+            f'    <span class="panel-sub">时间切分点：{_esc(r_cut)} · 已核验 {r_checked} 家 · 分别记录当前和历史事项</span>'
+            f'  </div>'
+            f'  <div class="risk-kpi-grid">'
+            f'    <div class="risk-kpi-card is-redline"><div class="risk-kpi-lbl">当前高风险（已剔除）</div><div class="risk-kpi-val">{r_red} 家</div><div class="risk-kpi-sub">失信 / 限高 / 仍在列经营异常 / 近12月被执行</div></div>'
+            f'    <div class="risk-kpi-card is-watch"><div class="risk-kpi-lbl">当前/近12月一般关注（保留跟进）</div><div class="risk-kpi-val">{r_watch} 家</div><div class="risk-kpi-sub">近12月一般涉诉/公告，提示首次联系时核实</div></div>'
+            f'    <div class="risk-kpi-card is-hist"><div class="risk-kpi-lbl">仅有历史记录（保留）</div><div class="risk-kpi-val">{r_hist} 家</div><div class="risk-kpi-sub">12 个月前事项或已移出的异常记录</div></div>'
+            f'    <div class="risk-kpi-card is-clean"><div class="risk-kpi-lbl">未发现相关风险记录</div><div class="risk-kpi-val">{r_clean} 家</div><div class="risk-kpi-sub">涉诉与经营异常维度均无风险记录</div></div>'
+            f'  </div>'
+            f'  {audit_tbl_html}'
+            f'</section>'
+        )
 
     # Isolated Peers & Channels
     iso_rows = []
@@ -3236,11 +3654,11 @@ def render_html(
         iso_rows.append([cid, c.get("commercial_role_cn"), c.get("name"), f"{prov}/{city}", humanize_signal_text(c.get("match_reason", "-"), custom_map=gmap)])
         iso_attrs.append({"data-cid": cid})
     iso_table_html = _html_table(
-        ["编号", "隔离角色", "企业名称", "地区", "隔离依据"],
+        ["编号", "企业角色", "企业名称", "地区", "单列原因"],
         iso_rows,
         table_id="iso-ops-table",
         row_attrs=iso_attrs,
-    ) if iso_rows else '<p class="panel-sub">本批未发现需要单独隔离的同行或渠道主体。</p>'
+    ) if iso_rows else '<p class="panel-sub">本批没有另列的同行或渠道企业。</p>'
 
     # Caliber & Multi-filter audit
     strategy = core.get("active_strategy") or {}
@@ -3251,8 +3669,6 @@ def render_html(
     comp_code = str(core.get("composite_mode") or "weighted_overlap")
     tier_disp = STRATEGY_TIER_LABELS.get(tier_code, tier_code)
     comp_disp = COMPOSITE_MODE_LABELS.get(comp_code, comp_code)
-    funnel_data = core.get("funnel") or {}
-    enriched_cnt_meta = int(funnel_data.get("enriched_count") or len(core_prospects))
     gen_at_raw = str(ds.get("generated_at") or "-")
     gen_at_disp = gen_at_raw.replace("T", " ").replace("+00:00", "")[:19] if "T" in gen_at_raw else gen_at_raw
     srv_raw = str(ds.get("mcp_server") or "prospect-mining-mcp-server")
@@ -3264,7 +3680,7 @@ def render_html(
         ["数据范围与余量", caliber.get("data_scope", "-")],
         *(
             [[
-                "高筛集合打标",
+                "已补充筛选字段",
                 "共完成 "
                 + str(len(tag_stats))
                 + " 项集合标签/分档核验（"
@@ -3281,7 +3697,16 @@ def render_html(
         ),
         ["章节完整度", f"{qr.get('populated_sections', 0)}/{qr.get('total_sections', 0)} 章节 ({qr.get('coverage_pct', 0)}%)"],
         ["数据服务标识", srv_disp],
-        ["调用数据产品", "；".join(caliber.get("products") or []) or "-"],
+        [
+            "数据参考维度",
+            "、".join(
+                dict.fromkeys(
+                    re.sub(r"\s*[（(][0-9a-f]{24}[）)]", "", str(p), flags=re.I).strip()
+                    for p in (caliber.get("products") or [])
+                    if str(p).strip()
+                )
+            ) or "-",
+        ],
         ["数据边界与合规声明", caliber.get("limit", "-")],
     ]
     mf_table = ""
@@ -3299,13 +3724,37 @@ def render_html(
         ]
         mf_table = _html_table(["信号维度", "通道名称", "作用", "权重", "全库匹配数", "纳入分析数"], mf_rows)
 
-    demo_badge = '<span class="demo-pill">演示数据样例</span>' if synthetic_demo else ""
-    if semantic.get("status") == "reviewed":
-        ai_badge = f'<span class="ai-pill-ok">AI 商业画像精审 {semantic.get("reviewed_count", 0)}/{semantic.get("active_count", 0)} 家 · 公开动态核验 {semantic.get("web_intel_count", 0)} 家</span>'
-    elif semantic.get("status") == "partial":
-        ai_badge = f'<span class="ai-pill-ok">头部 {semantic.get("reviewed_count", 0)} 家已深度研判 · 公开动态核验 {semantic.get("web_intel_count", 0)} 家</span>'
+    demo_badge = '<span class="demo-pill">演示样本</span>' if synthetic_demo else ""
+    is_channels = bool(sourcing_stats)
+    scene = "channels" if is_channels else "region"
+    scene_label = "多渠道企业筛选" if is_channels else "区域客户名录"
+    report_title = report.get("title") or "目标客户筛选与拓展清单"
+    cover_title = scene_label if is_channels else report_title
+    business = brief.get("user_business") if isinstance(brief, dict) else ""
+    region_label = map_meta["theater_label"]
+    cover_facts = [("直客候选", f'{len(core_prospects):,} 家')]
+    if is_channels:
+        cover_facts.append(("检索渠道", f"{len(sourcing_stats):,} 类"))
+    elif map_meta["city_count"]:
+        cover_facts.append(("候选所在城市", f'{map_meta["city_count"]:,} 座'))
+    if scope["shortlist_count"]:
+        cover_facts.append(("优先联系名单", f'{scope["shortlist_count"]:,} 家'))
+    cover_stats = "".join(
+        f"<div><dt>{label}</dt><dd>{value}</dd></div>" for label, value in cover_facts
+    )
+    if is_channels:
+        overview_text = "先比较各渠道的检索范围和抽查数量，再查看本批候选企业。"
+        overview_link = '<a href="#sec-tam-sourcing">查看各渠道检索情况</a>'
     else:
-        ai_badge = '<span class="ai-pill-pend">结构化商机初筛</span>'
+        overview_text = (
+            "在地图上选择城市，查看分布和对应企业。"
+            if map_meta["city_count"] else "按行业或企业名称查阅候选名录。"
+        )
+        overview_link = '<a href="#sec-warroom">按地区查看候选</a>'
+    if scope["shortlist_count"]:
+        overview_link += '<a href="#sec-follow-up">查看优先联系名单</a>'
+    else:
+        overview_link += '<a href="#sec-core">查看候选名录</a>'
 
     vendor = Path(vendor_path) if vendor_path else ECHARTS_BUNDLE
     hud_geo_file = Path(hud_geo_path) if hud_geo_path else HUD_GEO_PATH
@@ -3351,7 +3800,7 @@ def render_html(
         '<div class="theme-picker">'
         '  <button type="button" class="ctrl-btn theme-cycle-btn" data-theme-cycle title="一键切换配色风格">'
         '    <span class="theme-dot" data-theme-dot></span>'
-        '    <span data-theme-label>暗夜战术橙</span>'
+        '    <span data-theme-label>浅色</span>'
         '  </button>'
         '  <button type="button" class="ctrl-btn theme-drop-btn" data-theme-menu-toggle aria-haspopup="menu" aria-expanded="false" title="展开全部配色风格">▾</button>'
         '</div>'
@@ -3359,8 +3808,8 @@ def render_html(
 
     dim_controls_html = (
         '<div class="ctrl-group">'
-        '  <button type="button" class="ctrl-btn" data-dim-btn="hud">HUD 透视</button>'
-        '  <button type="button" class="ctrl-btn is-active" data-dim-btn="2d">2D 平面</button>'
+        '  <button type="button" class="ctrl-btn" data-dim-btn="hud">透视地图</button>'
+        '  <button type="button" class="ctrl-btn is-active" data-dim-btn="2d">平面地图</button>'
         '  <button type="button" class="ctrl-btn is-hidden" id="map-reset-cam">重置视角</button>'
         '</div>'
     )
@@ -3373,19 +3822,19 @@ def render_html(
 <title>{_esc(report.get('title') or '目标客户筛选与拓展清单')}</title>
 <style>{_CSS}</style>
 </head>
-<body data-view-layout="report" data-theme="hud-obsidian" data-hud-filter="open" data-hud-left="open" data-hud-right="open" data-hud-clean="0">
+<body data-view-layout="report" data-theme="porcelain-light" data-prospect-scene="{scene}" data-hud-filter="open" data-hud-left="open" data-hud-right="open" data-hud-clean="0">
 <div class="hud-corner tl"></div><div class="hud-corner tr"></div><div class="hud-corner bl"></div><div class="hud-corner br"></div>
 <div class="war-shell">
   <div id="top"></div>
   <nav class="report-sticky-nav report-only" aria-label="报告快速导航">
     <a class="sticky-brand" href="#top" title="回到顶部">
-      <span class="live-dot"></span>
-      <span>{_esc(report.get('title') or 'B2B 目标客户筛选与拓展分析')}</span>
+      <span>{scene_label}</span>
     </a>
     <div class="sticky-links">
       <a class="cmd-nav" href="#sec-filter-bar">筛选工作台</a>
       <a class="cmd-nav" href="#sec-warroom">区域分布地图</a>
-      <a class="cmd-nav" href="#sec-core">客户清单</a>
+      <a class="cmd-nav" href="#sec-follow-up">优先跟进</a>
+      <a class="cmd-nav" href="#sec-core">候选名录</a>
       <a class="cmd-nav" href="#sec-insights">拓客策略</a>
       <a class="cmd-nav" href="#sec-caliber">口径说明</a>
     </div>
@@ -3393,41 +3842,73 @@ def render_html(
       {theme_picker_html}
       <button type="button" class="ctrl-btn sticky-top-btn" data-scroll-top title="返回页面顶部">↑ 顶部</button>
       <button type="button" class="ctrl-btn" onclick="window.print()">打印报告</button>
-      <button type="button" class="ctrl-btn layout-toggle-btn" data-layout-toggle title="切换全屏 HUD 大屏 / 标准报告视图 (Esc)">全屏 HUD 大屏</button>
+      <button type="button" class="ctrl-btn layout-toggle-btn" data-layout-toggle title="切换全屏地图 / 标准报告视图 (Esc)">全屏地图</button>
     </div>
   </nav>
   <div class="hud-top-dock">
     <header class="cmd-header">
       <div class="cmd-title-wrap">
         <div class="cmd-badges">
-          <span class="kicker-pill"><span class="live-dot"></span>HANDAAS · B2B 目标客户筛选与拓展看板</span>
-          {ai_badge}
+          <span class="kicker-pill">{'企业拓展' if is_channels else '区域拓展'}</span>
           {demo_badge}
         </div>
-        <h1 title="{_esc(report.get('title') or 'B2B 目标客户筛选与拓展分析')}">{_esc(report.get('title') or 'B2B 目标客户筛选与拓展分析')}</h1>
-        <p class="cmd-abstract">{_eh(report.get('abstract') or '')}</p>
+        <h1>{_esc(cover_title)}</h1>
+        {f'<p class="cmd-abstract">{_esc(business)}</p>' if business else ''}
       </div>
       <div class="cmd-actions hud-only">
         <button type="button" class="ctrl-btn is-active hud-only" data-hud-toggle="filter">筛选台</button>
         <button type="button" class="ctrl-btn is-active hud-only" data-hud-toggle="left">漏斗图</button>
         <button type="button" class="ctrl-btn is-active hud-only" data-hud-toggle="right">客户队列</button>
-        <button type="button" class="ctrl-btn hud-only" id="hud-clean-toggle">纯净大屏</button>
+        <button type="button" class="ctrl-btn hud-only" id="hud-clean-toggle">收起工具栏</button>
         <a class="cmd-nav report-only" href="#sec-filter-bar">筛选工作台</a>
         <a class="cmd-nav report-only" href="#sec-warroom">区域分布地图</a>
-        <a class="cmd-nav" href="#sec-core">客户清单</a>
+        <a class="cmd-nav" href="#sec-follow-up">优先跟进</a>
+      <a class="cmd-nav" href="#sec-core">候选名录</a>
         <a class="cmd-nav" href="#sec-insights">拓客策略</a>
         <a class="cmd-nav" href="#sec-caliber">口径说明</a>
         {theme_picker_html}
         <button type="button" class="ctrl-btn" onclick="window.print()">打印报告</button>
-        <button type="button" class="ctrl-btn layout-toggle-btn" data-layout-toggle title="切换全屏 HUD 大屏 / 标准报告视图 (Esc)">全屏 HUD 大屏</button>
+        <button type="button" class="ctrl-btn layout-toggle-btn" data-layout-toggle title="切换全屏地图 / 标准报告视图 (Esc)">全屏地图</button>
       </div>
       <div class="cmd-meta">
-        <span>目标战区：{_esc(map_meta['theater_label'])}</span>
-        <span>覆盖版图：{map_meta['province_count']} 省 / {map_meta['city_count']} 城</span>
-        <span>深度画像：{enriched_cnt_meta:,} 家</span>
-        <span>更新时间：{_esc(gen_at_disp)}</span>
+        <span>查询地区　{_esc(region_label)}</span>
+        <span>报告日期　{_esc(gen_at_disp)}</span>
       </div>
     </header>
+    <section class="prospect-overview report-only" aria-label="本次筛选概要">
+      <dl>{cover_stats}</dl>
+      <div class="prospect-guide">
+        <p>{overview_text}</p>
+        <nav aria-label="快速查看">{overview_link}</nav>
+      </div>
+    </section>
+
+    <style>
+    .pm-insights-panel{{margin:10px 0 12px;border-top:2.5px solid var(--accent,#f59e0b);}}
+    .pm-ins-list{{display:flex;flex-direction:column;gap:8px;}}
+    .pm-ins-item{{display:grid;grid-template-columns:28px 1fr;gap:10px;align-items:start;padding:9px 12px;border-radius:8px;background:rgba(148,163,184,.07);border:1px solid var(--border-glass,rgba(148,163,184,.2));border-left:3px solid var(--accent,#f59e0b);}}
+    .pm-ins-item.tone-positive{{border-left-color:#10b981;}}
+    .pm-ins-item.tone-warn{{border-left-color:#f59e0b;}}
+    .pm-ins-item.tone-risk{{border-left-color:#ef4444;}}
+    .pm-ins-num{{display:inline-flex;align-items:center;justify-content:center;width:24px;height:20px;margin-top:2px;border-radius:4px;background:var(--accent,#f59e0b);color:#0f172a;font-size:11px;font-weight:800;}}
+    .pm-ins-body{{display:flex;flex-direction:column;gap:4px;}}
+    .pm-ins-top{{display:flex;align-items:center;gap:7px;flex-wrap:wrap;}}
+    .pm-ins-topic{{font-size:12.5px;font-weight:800;color:var(--text,#f8fafc);}}
+    .pm-ins-tag{{font-size:10px;font-weight:700;padding:1px 6px;border-radius:4px;background:rgba(148,163,184,.18);color:var(--text,#e2e8f0);}}
+    .pm-ins-sent{{margin:0;font-size:12.5px;line-height:1.68;color:var(--text,#e2e8f0);}}
+    .pm-ins-sent .hl-logic{{color:var(--accent,#fbbf24);font-weight:800;}}
+    .pm-ins-sent .hl-num{{color:#60a5fa;background:rgba(59,130,246,.18);padding:0 4px;border-radius:3px;font-weight:700;}}
+    .pm-ins-sent .hl-ent{{color:#c7d2fe;font-weight:700;}}
+    .pm-ins-sent .hl-pos{{color:#34d399;background:rgba(16,185,129,.2);padding:0 4px;border-radius:3px;font-weight:700;}}
+    .pm-ins-sent .hl-risk{{color:#fca5a5;background:rgba(239,68,68,.22);padding:0 4px;border-radius:3px;font-weight:700;}}
+    .pm-ins-sent .hl-opp{{color:#38bdf8;background:rgba(14,165,233,.2);padding:0 4px;border-radius:3px;font-weight:700;}}
+    body[data-theme="porcelain-light"] .pm-ins-sent .hl-logic{{color:#0f3a6e;}}
+    body[data-theme="porcelain-light"] .pm-ins-sent .hl-num{{color:#1d4ed8;background:#eff6ff;}}
+    body[data-theme="porcelain-light"] .pm-ins-sent .hl-ent{{color:#312e81;}}
+    body[data-theme="porcelain-light"] .pm-ins-sent .hl-pos{{color:#065f46;background:#d1fae5;}}
+    body[data-theme="porcelain-light"] .pm-ins-sent .hl-risk{{color:#b91c1c;background:#fee2e2;}}
+    body[data-theme="porcelain-light"] .pm-ins-sent .hl-opp{{color:#075985;background:#e0f2fe;}}
+    </style>
 
     <section class="kpi-strip">{kpi_html}</section>
 
@@ -3439,7 +3920,7 @@ def render_html(
       <div class="tac-panel">
         <div class="panel-head">
           <h3 class="panel-title">拓客漏斗与客群结构</h3>
-          <span class="panel-sub">全链路客户分层</span>
+          <span class="panel-sub">按跟进顺序分组</span>
         </div>
         <div style="display:flex;flex-direction:column;gap:10px;">
           {left_rail_html}
@@ -3452,26 +3933,26 @@ def render_html(
         <div class="panel-head">
           <div class="map-head-title">
             <h3 class="panel-title">客户覆盖区域分布地图</h3>
-            <div class="panel-sub">{_esc(map_meta['theater_label'])} · 点击覆盖光圈或标签即可下钻目标客户</div>
+            <div class="panel-sub">{_esc(region_label)} · 点击地图标记查看企业</div>
           </div>
           <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
             {dim_controls_html}
             <div class="ctrl-group">
-              <button type="button" class="ctrl-btn{focus_active}" data-view-btn="focus">战区聚焦</button>
-              <button type="button" class="ctrl-btn{nat_active}" data-view-btn="national">全国态势</button>
+              <button type="button" class="ctrl-btn{focus_active}" data-view-btn="focus">地区聚焦</button>
+              <button type="button" class="ctrl-btn{nat_active}" data-view-btn="national">全国分布</button>
             </div>
             <div class="ctrl-group">
               <button type="button" class="ctrl-btn is-active" data-tier-btn="all">全部</button>
               <button type="button" class="ctrl-btn" data-tier-btn="A">A级优先</button>
               <button type="button" class="ctrl-btn" data-tier-btn="B">B级核实</button>
-              <button type="button" class="ctrl-btn" data-tier-btn="isolated">隔离池</button>
+              <button type="button" class="ctrl-btn" data-tier-btn="isolated">另列企业</button>
             </div>
           </div>
         </div>
         {map_viewport_html}
         <div class="map-footer">
           <div class="legend-bar">
-            <span><i class="lg-dot lg-primary"></i>A 级重点攻坚集群</span>
+            <span><i class="lg-dot lg-primary"></i>A 级候选企业</span>
             <span><i class="lg-dot lg-normal"></i>B 级潜力覆盖区</span>
             <span><i class="lg-dot lg-iso"></i>同业/渠道隔离</span>
             <span><i class="lg-dot lg-arc"></i>区域联动走廊</span>
@@ -3491,7 +3972,7 @@ def render_html(
     <aside class="deck-rail rail-right">
       <div class="tac-panel">
         <div class="panel-head">
-          <h3 id="queue-title" class="panel-title">优先攻坚客户队列（{f'前 {len(targets_payload)} / 共 {len(core_prospects) + len(isolated)} 家' if len(core_prospects) + len(isolated) > len(targets_payload) else f'{len(targets_payload)} 家'}）</h3>
+          <h3 id="queue-title" class="panel-title">筛查对象速览（{f'前 {len(targets_payload)} / 共 {len(core_prospects) + len(isolated)} 家' if len(core_prospects) + len(isolated) > len(targets_payload) else f'{len(targets_payload)} 家'}）</h3>
           <span class="panel-sub">点击切换客户档案与话术</span>
         </div>
         <div class="queue-list">{"".join(queue_items_html) or '<p class="panel-sub">暂无候选目标</p>'}</div>
@@ -3499,7 +3980,7 @@ def render_html(
 
       <div class="tac-panel">
         <div class="panel-head">
-          <h3 class="panel-title">目标企业作战详情卡</h3>
+          <h3 class="panel-title">目标企业详情</h3>
           <span class="panel-sub">匹配依据 · 切入点 · 首通话术</span>
         </div>
         {_render_static_dossier(default_target)}
@@ -3508,11 +3989,23 @@ def render_html(
   </section>
 
   <div class="ops-stack">
+    {tam_sourcing_html}
+    {risk_section_html}
+    <section id="sec-follow-up" class="tac-panel">
+      <div class="panel-head">
+        <div>
+          <h3 class="panel-title">优先联系名单</h3>
+          <div class="panel-sub">{_esc(scope["selection_basis"])}</div>
+        </div>
+      </div>
+      <p class="summary-lead">{_esc(priority_text)}{_esc(review_text)}</p>
+      {priority_table_html}
+    </section>
     <section id="sec-core" class="tac-panel">
       <div class="panel-head">
         <div>
-          <h3 id="core-table-title" class="panel-title">目标客户跟进清单（共 {len(core_prospects)} 家）</h3>
-          <div id="ops-filter-status" class="panel-sub">当前战区：全部城市 | 分档：全部 | 清单命中：{len(core_prospects)} 家（当前展示 {min(50, len(core_prospects))} 条，完整跟进台账见配套 Excel）</div>
+          <h3 id="core-table-title" class="panel-title">筛后直客候选名录（共 {len(core_prospects)} 家）</h3>
+          <div id="ops-filter-status" class="panel-sub">当前地区：全部城市 | 分档：全部 | 清单命中：{len(core_prospects)} 家（当前展示 {min(50, len(core_prospects))} 条，可按上方条件实时筛选并导出 CSV，管理汇报版见配套 Word 专报）</div>
         </div>
         <div class="ops-toolbar" style="margin:0;">
           <input id="ops-search" class="search-input" type="search" placeholder="搜索企业名称 / 城市 / 行业 / 推荐理由..." />
@@ -3526,58 +4019,73 @@ def render_html(
       </div>
     </section>
 
+    {pm_insights_html}
     <div id="sec-insights" class="two-col-grid">
       <section class="tac-panel">
         <div class="panel-head">
-          <h3 class="panel-title">市场洞察与分阶段拓客策略</h3>
-          <span class="panel-sub">基于客观企业数据 · 严守证据边界</span>
+          <h3 class="panel-title">地区分布与跟进建议</h3>
+          <span class="panel-sub">按已采集的企业记录统计</span>
         </div>
         <p class="summary-lead">{_eh(summary_text)}</p>
         {f'<ul class="summary-list">{pts_html}</ul>' if pts_html else ''}
-        {insight_cards}
+        {"".join(insight_cards)}
       </section>
 
       <section class="tac-panel">
         <div class="panel-head">
-          <h3 class="panel-title">同业竞品与渠道隔离名单（{len(isolated)} 家）</h3>
-          <span class="panel-sub">已与终端直客分离，防止误触竞品</span>
+          <h3 class="panel-title">同业及渠道企业（{len(isolated)} 家）</h3>
+          <span class="panel-sub">此表单列同业企业和经销商</span>
         </div>
         {iso_table_html}
       </section>
     </div>
 
-    <section id="sec-caliber" class="tac-panel">
-      <div class="panel-head">
-        <h3 class="panel-title">数据口径与筛选方法说明</h3>
-        <span class="panel-sub">数据范围 · 规则说明 · 合规边界</span>
+    <section id="sec-caliber" class="tac-panel" style="padding:0;overflow:hidden;">
+      <div class="v2-appendix-box" id="v2-appendix" aria-label="附录备注">
+        <div style="padding:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12.5px;font-weight:700;">
+          <span>附录备注 · 口径与边界及专业术语注释（数据范围 · 规则说明 · 合规边界）</span>
+        </div>
+        <div style="padding:12px 16px 16px;border-top:1px solid var(--border-glass);">
+          <div class="two-col-grid">
+            <div>{_html_table(["口径维度", "说明"], caliber_rows)}</div>
+            <div>{mf_table or '<p class="panel-sub">单通道精准筛选模式</p>'}</div>
+          </div>
+          <div style="margin-top:12px;">
+            {_html_table(
+                ["专业术语 / 指标", "口径定义与业务解读"],
+                [
+                    ["目标市场池规模（TAM/SAM）", "依据目标地域、国标行业及业务词在公开企业库命中的在营主体总量，用于衡量区域赛道天花板与扩采空间。"],
+                    ["综合判断依据", "将核心行业主营、历史招采甲方、扩产招聘、资质专利、官网展商及工厂/渠道定向信号交叉叠加；命中 ≥2 维优先级更高。"],
+                    ["联系顺序", "报告将 A 级用于优先跟进，先安排 P0，再安排 P1。B 级用于常规培育，联系前核实主营与应用场景。"],
+                    ["同业与渠道企业识别", "根据主营业务和企业角色，将同行设备商及非目标贸易商单列。"],
+                    ["近期与历史风险核查", "分别核查当前存续、近 12 个月新增、已结案或已移出的记录。"],
+                ],
+            )}
+          </div>
+        </div>
       </div>
-      <div class="two-col-grid">
-        <div>{_html_table(["口径维度", "说明"], caliber_rows)}</div>
-        <div>{mf_table or '<p class="panel-sub">单通道精准筛选模式</p>'}</div>
-      </div>
-      <details class="dsl-details">
-        <summary>查看技术筛选条件明细（审计备查）</summary>
-        <pre class="dsl-box">{_esc(dsl_pretty)}</pre>
-      </details>
     </section>
   </div>
 </div>
 <div id="hud-theme-popover" class="theme-popover is-hidden" role="menu" aria-label="切换配色风格">
-  <button type="button" class="theme-opt is-active" data-theme-select="hud-obsidian" role="menuitem"><span class="tp-swatch"><i style="background:#0e1217"></i><i style="background:#ff9224"></i><i style="background:#ff2a3a"></i></span><span class="tp-name">暗夜战术橙</span><span class="tp-tag">默认</span></button>
-  <button type="button" class="theme-opt" data-theme-select="cyber-cyan" role="menuitem"><span class="tp-swatch"><i style="background:#08101c"></i><i style="background:#38bdf8"></i><i style="background:#f43f5e"></i></span><span class="tp-name">深空星际蓝</span><span class="tp-tag">科技</span></button>
-  <button type="button" class="theme-opt" data-theme-select="emerald-radar" role="menuitem"><span class="tp-swatch"><i style="background:#081310"></i><i style="background:#10b981"></i><i style="background:#fb7185"></i></span><span class="tp-name">翡翠雷达绿</span><span class="tp-tag">雷达</span></button>
-  <button type="button" class="theme-opt" data-theme-select="royal-gold" role="menuitem"><span class="tp-swatch"><i style="background:#12101a"></i><i style="background:#f59e0b"></i><i style="background:#a78bfa"></i></span><span class="tp-name">鎏金商务紫</span><span class="tp-tag">商务</span></button>
-  <button type="button" class="theme-opt" data-theme-select="porcelain-light" role="menuitem"><span class="tp-swatch"><i style="background:#f3f6fa"></i><i style="background:#0b5ca8"></i><i style="background:#ea580c"></i></span><span class="tp-name">晴空研报白</span><span class="tp-tag">浅色</span></button>
+  <button type="button" class="theme-opt" data-theme-select="hud-obsidian" role="menuitem"><span class="tp-swatch"><i style="background:#0e1217"></i><i style="background:#ff9224"></i><i style="background:#ff2a3a"></i></span><span class="tp-name">深色橙</span></button>
+  <button type="button" class="theme-opt" data-theme-select="cyber-cyan" role="menuitem"><span class="tp-swatch"><i style="background:#08101c"></i><i style="background:#38bdf8"></i><i style="background:#f43f5e"></i></span><span class="tp-name">深色蓝</span></button>
+  <button type="button" class="theme-opt" data-theme-select="emerald-radar" role="menuitem"><span class="tp-swatch"><i style="background:#081310"></i><i style="background:#10b981"></i><i style="background:#fb7185"></i></span><span class="tp-name">深色绿</span></button>
+  <button type="button" class="theme-opt" data-theme-select="royal-gold" role="menuitem"><span class="tp-swatch"><i style="background:#12101a"></i><i style="background:#f59e0b"></i><i style="background:#a78bfa"></i></span><span class="tp-name">深色紫</span></button>
+  <button type="button" class="theme-opt is-active" data-theme-select="porcelain-light" role="menuitem"><span class="tp-swatch"><i style="background:#f3f6fa"></i><i style="background:#0b5ca8"></i><i style="background:#ea580c"></i></span><span class="tp-name">浅色</span></button>
 </div>
 {echarts_inline}
 </body>
 </html>
 """
-    return embed_static_charts(doc, vendor, china_geo_path=china_geo_path)
+    from report_layout_flow import ensure_html_print_parity
+
+    return ensure_html_print_parity(embed_static_charts(doc, vendor, china_geo_path=china_geo_path))
 
 
 def render_markdown(report: dict[str, Any]) -> str:
     """Render report JSON into clean GitHub-Flavored Markdown (requires no Node.js)."""
+    report = refresh_follow_up_summary(report)
     core = report.get("core_analysis") or {}
     gmap = _group_label_map(core)
     caliber = report.get("caliber") or {}
@@ -3591,6 +4099,10 @@ def render_markdown(report: dict[str, Any]) -> str:
     ]
     if core.get("synthetic_demo"):
         lines.extend(["> **说明**：本报告基于演示样本生成，仅用于流程展示。", ""])
+
+    pm_ins_md = _render_pm_data_insights_md(_build_pm_data_insights(report, core, gmap))
+    if pm_ins_md:
+        lines.extend([pm_ins_md.rstrip(), ""])
 
     lines.append("## 核心指标")
     lines.append("")
@@ -3606,9 +4118,51 @@ def render_markdown(report: dict[str, Any]) -> str:
             lines.append(f"- {pt}")
         lines.append("")
 
+    tam_funnel = core.get("tam_funnel") or []
+    sourcing_stats = core.get("sourcing_channel_stats") or []
+    if tam_funnel or sourcing_stats:
+        lines.extend(["## 一(补)、区域行业大盘摸底（TAM/SAM）与多通道召回", ""])
+        if tam_funnel:
+            lines.append("| 漏斗层级 | 口径说明 | 全库匹配企业数 |")
+            lines.append("| --- | --- | --- |")
+            for st in tam_funnel:
+                if isinstance(st.get("total"), int):
+                    lines.append(f"| {st.get('tier_tag', '-')} | {st.get('label', '-')} | **{int(st['total']):,}** |")
+            lines.append("")
+        if sourcing_stats:
+            lines.append("| 定向获客通道 | 全库命中规模 | 本批采样 | 检索说明 |")
+            lines.append("| --- | --- | --- | --- |")
+            for sst in sourcing_stats:
+                pt = f"{int(sst['pool_total']):,}" if isinstance(sst.get("pool_total"), int) else "-"
+                lines.append(f"| {sst.get('label', '-')} | **{pt}** | {int(sst.get('fetched') or 0)} 家 | {sst.get('purpose', '-')} |")
+            lines.append("")
+
+    risk_summary = core.get("risk_stratification_summary") or {}
+    if int(risk_summary.get("checked_count") or 0) > 0:
+        lines.extend([
+            f"## 一(风控)、风险时效分层核验（当前存续/近12个月 vs 历史已结，切分点 {risk_summary.get('cutoff_date') or '近12个月'}）",
+            "",
+            f"- **已核验企业**：{int(risk_summary['checked_count'])} 家",
+            f"- **当前高危红线（已拦截防坏账）**：{int(risk_summary.get('redline_excluded_count') or 0)} 家（当前失信/限高/仍在列经营异常/近12月新增被执行）",
+            f"- **当前/近12月一般关注（保留跟进）**：{int(risk_summary.get('current_watch_count') or 0)} 家",
+            f"- **仅存历史已结记录（保护性保留未误杀）**：{int(risk_summary.get('historical_only_preserved_count') or 0)} 家",
+            f"- **当前及历史低风险清洁**：{int(risk_summary.get('clean_count') or 0)} 家",
+            "",
+        ])
+        audit_rows_md = risk_summary.get("audit_rows") or []
+        if audit_rows_md:
+            lines.append("| 编号 | 企业名称 | 风险时效分层 | 当前/近12月风险 | 12月前历史/已移出风险 | 处置结果 |")
+            lines.append("| --- | --- | --- | --- | --- | --- |")
+            for row in audit_rows_md[:20]:
+                lines.append(
+                    f"| {row.get('candidate_id', '-')} | {row.get('name', '-')} | {row.get('risk_tier_cn', '-')} "
+                    f"| {row.get('current_summary', '-')} | {row.get('historical_summary', '-')} | {row.get('disposition', '-')} |"
+                )
+            lines.append("")
+
     core_prospects = core.get("core_prospects") or []
     if core_prospects:
-        lines.extend([f"## 二、目标客户跟进清单（共 {len(core_prospects)} 家，展示前 50 家）", ""])
+        lines.extend([f"## 二、筛后直客候选名录（共 {len(core_prospects)} 家，展示前 50 家）", ""])
         lines.append("| 编号 | 分档 | 商业角色 | 企业名称 | 所在区域 | 所属行业 | 注册资本 | 业务画像 | 推荐理由 |")
         lines.append("| --- | --- | --- | --- | --- | --- | --- | --- | --- |")
         for c in core_prospects[:50]:
@@ -3775,32 +4329,51 @@ def html_to_pdf(document: str, target: Path) -> Path:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="将潜在客户挖掘 report.json 独立重渲染为离线交互看板 HTML、Markdown 与 A4 PDF")
+    parser = argparse.ArgumentParser(description="将潜在客户挖掘 report.json 独立重渲染为离线交互看板 HTML 与机构级 Word (.docx) 专报")
     parser.add_argument("input_json", type=Path, help="已生成的 report.json 路径")
-    parser.add_argument("--html", type=Path, default=None, help="HTML 输出路径")
-    parser.add_argument("--md", type=Path, default=None, help="Markdown 输出路径")
-    parser.add_argument("--pdf", type=Path, default=None, help="A4 PDF 输出路径（需要本机 Playwright 或 Chromium）")
-    parser.add_argument("--markdown-only", action="store_true", help="仅生成 Markdown（不需要 Node.js 或 ECharts）")
+    parser.add_argument("--html", type=Path, default=None, help="HTML 输出路径（默认同目录 report.html）")
+    parser.add_argument("--docx", type=Path, default=None, help="Word (.docx) 专报输出路径（默认同目录自动中文命名）")
+    parser.add_argument("--report-output", type=Path, help="将更新后的报告 JSON 写到独立路径")
+    parser.add_argument("--no-docx", action="store_true", help="跳过 Word (.docx) 专报生成")
+    parser.add_argument("--md", type=Path, default=None, help="可选：显式导出 Markdown 输出路径（默认不再生成）")
+    parser.add_argument("--pdf", type=Path, default=None, help="可选：显式导出 A4 PDF 输出路径（默认不再生成）")
+    parser.add_argument("--markdown-only", action="store_true", help="兼容模式：仅生成 Markdown（不需要 Node.js 或 ECharts）")
     args = parser.parse_args()
 
     if not args.input_json.is_file():
         raise SystemExit(f"找不到报告 JSON：{args.input_json}")
     report = json.loads(args.input_json.read_text(encoding="utf-8-sig"))
 
-    md_path = args.md or args.input_json.with_suffix(".md")
-    md_path.parent.mkdir(parents=True, exist_ok=True)
-    md_path.write_text(render_markdown(report), encoding="utf-8")
+    if args.report_output and args.report_output.resolve() == args.input_json.resolve():
+        parser.error("--report-output 须指定与输入报告不同的路径")
 
-    outputs = {"md": str(md_path.resolve())}
+    outputs: dict[str, str] = {}
+    if args.markdown_only or args.md:
+        md_path = args.md or args.input_json.with_suffix(".md")
+        md_path.parent.mkdir(parents=True, exist_ok=True)
+        md_path.write_text(render_markdown(report), encoding="utf-8")
+        outputs["md"] = str(md_path.resolve())
+
     if not args.markdown_only:
         html_path = args.html or args.input_json.with_suffix(".html")
         html_path.parent.mkdir(parents=True, exist_ok=True)
         html_doc = render_html(report)
         html_path.write_text(html_doc, encoding="utf-8")
         outputs["html"] = str(html_path.resolve())
+        if not args.no_docx:
+            from deliver_prospect_docx import build_prospect_docx, default_docx_filename
+
+            docx_target = args.docx or (html_path.parent / default_docx_filename(report))
+            saved_docx = build_prospect_docx(report, docx_target)
+            outputs["docx"] = str(saved_docx.resolve())
         if args.pdf:
             pdf_path = html_to_pdf(html_doc, args.pdf)
             outputs["pdf"] = str(pdf_path.resolve())
+
+    if args.report_output:
+        args.report_output.parent.mkdir(parents=True, exist_ok=True)
+        args.report_output.write_text(json.dumps(refresh_follow_up_summary(report), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        outputs["report"] = str(args.report_output.resolve())
 
     print(json.dumps({"ok": True, "outputs": outputs}, ensure_ascii=False, indent=2))
 

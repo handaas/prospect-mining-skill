@@ -256,7 +256,7 @@ HUD_MAP_JS = r"""
 
       // ---------------- Data model ----------------
       var targets=[], arcs=[], provTint={}, stats={a:0,cross:0,enrich:0,iso:0,total:0};
-      var theaterLabel=(stage.getAttribute('data-theater')||'目标战区');
+      var theaterLabel=(stage.getAttribute('data-theater')||'覆盖地区');
 
       function computeStats(recs){
         var core=0,a=0,cross=0,rich=0,iso=0;
@@ -724,9 +724,9 @@ HUD_MAP_JS = r"""
         var cLat=invMercY(cam.cy).toFixed(2), cLon=(cam.cx/DEG).toFixed(2);
         var shown=0; for(var i=0;i<targets.length;i++){if(t>=targets[i].appear){shown++;}}
         var ty=Tt+(isHud?12:16), tx=L+(isHud?16:22), trX=R-(isHud?16:22);
-        drawTab(ctx, tx, ty, 148, '战区坐标', cLat+'°N '+cLon+'°E', p, 11, false);
+        drawTab(ctx, tx, ty, 148, '地图坐标', cLat+'°N '+cLon+'°E', p, 11, false);
         if(OW>=520){
-          drawTab(ctx, tx+158, ty, Math.min(320, OW-(isHud?360:380)), '目标战区', theaterLabel+'  ·  集群 '+shown+'/'+targets.length, p, 17, false);
+          drawTab(ctx, tx+158, ty, Math.min(320, OW-(isHud?360:380)), '覆盖地区', theaterLabel+'  ·  地图标记 '+shown+'/'+targets.length, p, 17, false);
         }
         var baseZoomRef=(safe.isHud?safe.uw:W)*0.45/(75*DEG);
         var zoomX=(cam.s/Math.max(1e-4, baseZoomRef)).toFixed(1);

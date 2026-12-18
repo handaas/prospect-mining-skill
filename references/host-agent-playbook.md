@@ -11,11 +11,11 @@
 - 若用户未要求只看某类体量，或明确表示「先看全库匹配、规模与注册资本在大屏再按需筛选」，请在 `targeting-brief.json` 的 `constraints` 中保留 `"min_reg_capital_wan": null`、`"min_scale_staff": null`、`"max_scale_staff": null`。
 - 全库企业进入 HTML 后，用户可直接在顶部的 **7 维潜客分层筛选工作台**实时按企业规模、注册资本区间、国标行业、企业资质、商业角色、商机信号强度与画像完整度动态下钻并导出筛选 CSV。
 
-### B2B 商业文案红线（硬门禁）
+### 面向客户的用语要求
 
 面向用户、写入 `targeting_brief.json` / `ai-judgments.json` / `web-intel.json` / `executive-brief.json` 可见文本，以及输出到总结回复时，**严禁出现内部工程代码或查询参数直译词**（已由 `scripts/ai_judgments.py` 确定性拦截并抛出 `b2b_copy_violation`）：
 
-| 场景 | ✅ 推荐 B2B 商业表达 | ❌ 禁止出现（将触发门禁报错） |
+| 场景 | ✅ 推荐 B2B 商业表达 | ❌ 禁止出现（检查时会提示修改） |
 | --- | --- | --- |
 | 客群定位 | `全景覆盖珠三角大中小型锂电及储能制造企业（支持在作战大屏按规模与注册资本动态分层筛选）` | `无规模资本门槛` / `不设规模门槛` / `不限制人员规模` |
 | 组合模式 | `主画像全量覆盖 + 多维信号分层` | `anchor_weighted` / `weighted_overlap` / `anchor_intersection` |
@@ -98,7 +98,7 @@
 
 ---
 
-## 三、阶段 4 高价值 JSON 模板与门禁要点
+## 三、阶段 4 JSON 填写示例与检查要点
 
 生成阶段 4 文件前，先读取 `output/<批次>/ai_review_pack.json`，严格遵循以下规则：
 
@@ -106,7 +106,7 @@
 2. **`evidence_fields` 只能填该企业 `available_evidence_fields` 列表内已采集的字段名**，否则触发 `ungrounded_evidence`。
 3. **严禁预测成交概率或购买意向**（如“已确认采购意向”“成交概率”“高意向买家”），否则触发 `evidence_boundary_violation`。
 4. **正文严禁内部编码/参数措辞**，否则触发 `b2b_copy_violation`。
-   - 注：`commercial_role` 键名的值必须使用规范枚举（`target_end_user`、`oem_odm_manufacturer`、`channel_distributor`、`competitor_peer`、`trading_shell_or_irrelevant`），门禁仅校验面向客户展示的自然语言文本字段。
+   - 注：`commercial_role` 键名的值必须使用规范枚举（`target_end_user`、`oem_odm_manufacturer`、`channel_distributor`、`competitor_peer`、`trading_shell_or_irrelevant`），检查仅校验面向客户展示的自然语言文本字段。
 
 ### `ai-judgments.json` 模板
 

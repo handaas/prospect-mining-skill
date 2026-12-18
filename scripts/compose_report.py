@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Unified CLI for prospect-mining-skill: compiles 236-field filters, previews/collects via MCP,
-verifies AI semantic judgments & web intel, and outputs 6-Sheet Excel + JSON + static-SVG HTML + MD."""
+verifies AI semantic judgments & web intel, and outputs V3 deliverables (report.html + Word .docx + report.json)."""
 
 from __future__ import annotations
 
@@ -23,15 +23,14 @@ from common import (  # noqa: E402
     OUTPUT_ROOT,
     ROOT,
     ROUTES,
-    SEMANTIC_STATUS_LABELS,
     STRATEGY_TIER_LABELS,
     SkillError,
-    format_derived_pct,
     sanitize_slug,
 )
+from follow_up_scope import refresh_follow_up_summary  # noqa: E402
 from mcp_client import connect  # noqa: E402
 from pipeline import run_dry_run_pipeline, run_live_pipeline, run_live_preview  # noqa: E402
-from profile_bridge import build_targeting_brief  # noqa: E402
+from profile_bridge import apply_cohort_exclusions, build_targeting_brief  # noqa: E402
 from prospect_task.ledger import QueryLedger  # noqa: E402
 from render_report import render_html, render_markdown  # noqa: E402
 from workbook import write_prospect_workbook  # noqa: E402
@@ -87,6 +86,8 @@ def _build_stage5_replay(
     cmd_parts.extend(["--enrich-depth", shlex.quote(args.enrich_depth)])
     if args.no_aux_channels:
         cmd_parts.append("--no-aux-channels")
+    if getattr(args, "no_tam_sizing", False):
+        cmd_parts.append("--no-tam-sizing")
     cmd_parts.extend(["--max-calls", str(max_calls_pin)])
 
     ai_path = Path(args.ai_judgments) if args.ai_judgments else (run_dir / "ai-judgments.json")
@@ -129,7 +130,6 @@ def build_uniform_report(analysis: dict[str, Any]) -> dict[str, Any]:
     semantic = analysis["semantic_review"]
     strategy_tier = analysis["selected_tier"]
     active_strategy = analysis["strategy_bundle"]["tiers"][strategy_tier]
-    exec_brief = analysis.get("executive_brief")
     business_desc = brief.get("user_business") or "目标客户挖掘任务"
 
     pool_disp = f"{funnel['pool_total']:,}" if isinstance(funnel.get("pool_total"), int) else "-"
@@ -140,35 +140,9 @@ def build_uniform_report(analysis: dict[str, Any]) -> dict[str, Any]:
     comp_cn = COMPOSITE_MODE_LABELS.get(comp_mode, "多维信号加权精选")
     exp_mode = funnel.get("export_mode", "sampled")
     exp_cn = EXPORT_MODE_LABELS.get(exp_mode, "重点分层抽样")
-    sem_cn = SEMANTIC_STATUS_LABELS.get(semantic.get("status", "pending"), "已完成结构化商机初筛")
-    rem_num = funnel.get("unfetched_remainder")
-    rem_phrase = "实现全量覆盖" if rem_num == 0 else f"待扩采池内余量 {rem_disp} 家"
-
-    summary_default = (
-        f"围绕「{business_desc}」，采用多维企业画像与活跃商机信号组合定位（{tier_cn}策略），"
-        f"目标区域与行业生态全库匹配 {pool_disp} 家，本批纳入分析 {uniq:,} 家唯一企业（{rem_phrase}）。"
-        f"经存量老客排重及风险剔除（{funnel['excluded_count']} 家）、同业及渠道分离（{funnel['isolated_count']} 家）后，"
-        f"沉淀可拓展核心潜在客户 {funnel['core_prospect_count']:,} 家（其中 A 级重点跟进 {funnel['tier_a_count']:,} 家、B 级常规培育 {funnel['tier_b_count']:,} 家）。"
-    )
-    raw_exec_summary = str((exec_brief or {}).get("summary") or "").strip()
-    _core_tok = f"{funnel['core_prospect_count']:,}"
-    _a_tok = f"{funnel['tier_a_count']:,}"
-    _b_tok = f"{funnel['tier_b_count']:,}"
-    _brief_counts_consistent = bool(
-        raw_exec_summary
-        and (_core_tok in raw_exec_summary or str(funnel["core_prospect_count"]) in raw_exec_summary)
-        and (_a_tok in raw_exec_summary or str(funnel["tier_a_count"]) in raw_exec_summary)
-        and (_b_tok in raw_exec_summary or str(funnel["tier_b_count"]) in raw_exec_summary)
-    )
-    summary = raw_exec_summary if _brief_counts_consistent else summary_default
-
-    executive_points = [
-        f"可拓展核心客户：{funnel['core_prospect_count']:,} 家（A 级重点跟进 {funnel['tier_a_count']:,} 家 + B 级常规培育 {funnel['tier_b_count']:,} 家），占本批有效企业约 {format_derived_pct(funnel['core_prospect_count'], uniq)}。",
-        f"客群净化隔离：{funnel['isolated_count']:,} 家经销/渠道/疑似同业主体已自动分离防止误触，{funnel['excluded_count']:,} 家老客/经营风险/重复记录已排除。",
-        f"重点客户核查进度：已完成 {semantic['reviewed_count']}/{semantic['active_count']} 家重点客户画像与沟通要点整理，公开动态核验 {semantic['web_intel_count']} 家。",
-    ]
-    if exec_brief and exec_brief.get("next_round_suggestions"):
-        executive_points.extend(exec_brief["next_round_suggestions"][:3])
+    tam_funnel = analysis.get("tam_funnel") or []
+    sourcing_stats = analysis.get("sourcing_channel_stats") or []
+    risk_summary = analysis.get("risk_stratification_summary") or {}
 
     metrics = [
         {"label": "目标市场池规模", "value": pool_disp, "hint": "目标区域与行业生态全量匹配"},
@@ -193,7 +167,28 @@ def build_uniform_report(analysis: dict[str, Any]) -> dict[str, Any]:
         insights.append({
             "feature": "主力行业与细分场景验证",
             "evidence": f"命中居前的国标行业为 {top_ind}",
-            "interpretation": "可结合 A 级企业的首通核实反馈，将高转化细分场景持续反哺至下一轮精准拓客画像词库。",
+            "interpretation": "可结合 A 级企业的首通核实反馈，把已核实的应用场景纳入下一轮候选筛选。",
+        })
+    if tam_funnel or sourcing_stats:
+        ev_chunks = []
+        if tam_funnel:
+            ev_chunks.append(" → ".join(f"{st['label']}({int(st['total']):,}家)" for st in tam_funnel if isinstance(st.get("total"), int)))
+        if sourcing_stats:
+            ev_chunks.append("；".join(f"{st['label']}全库{int(st['pool_total']):,}家" for st in sourcing_stats))
+        insights.append({
+            "feature": "大盘容量摸底与多通道获客渗透空间",
+            "evidence": "；".join(ev_chunks),
+            "interpretation": "先以零导出即时容量摸底校准区域与行业大盘，再联动工厂/渠道/展商多通道精准补召回，既能把握宏观市场天花板，也能快速锁定高活跃度目标企业。",
+        })
+    if int(risk_summary.get("checked_count") or 0) > 0:
+        insights.append({
+            "feature": "当前存续 vs 历史已结风险双轨风控净筛",
+            "evidence": (
+                f"已核验 {int(risk_summary['checked_count'])} 家重点候选，拦截当前红线风险 {int(risk_summary.get('redline_excluded_count') or 0)} 家，"
+                f"保留历史已结/已移出风险企业 {int(risk_summary.get('historical_only_preserved_count') or 0)} 家，"
+                f"当前/近12月一般涉诉关注 {int(risk_summary.get('current_watch_count') or 0)} 家"
+            ),
+            "interpretation": "严格隔离当前失信、限高、仍在列经营异常与近12月新增被执行等坏账红线，同时避免因早年已移出经营异常或历史已结案件误杀已恢复稳健经营的高价值客户。",
         })
     if funnel.get("unfetched_remainder") and funnel["unfetched_remainder"] > 0:
         insights.append({
@@ -201,14 +196,6 @@ def build_uniform_report(analysis: dict[str, Any]) -> dict[str, Any]:
             "evidence": f"当前筛选条件下目标市场池内尚余约 {rem_disp} 家待拓展企业",
             "interpretation": "完成本批 A 级客户首轮触达验证后，可按重点区域或分批导出继续扩量跟进。",
         })
-    if exec_brief and exec_brief.get("next_round_suggestions"):
-        for idx, sug in enumerate(exec_brief["next_round_suggestions"], 1):
-            insights.append({
-                "feature": f"分阶段拓客行动建议 {idx}",
-                "evidence": "基于目标客户分层结构与区域集聚特征综合研判",
-                "interpretation": sug,
-            })
-
     products_info = [
         {"name": ROUTES[pid]["name"], "product_id": pid}
         if pid in ROUTES
@@ -218,7 +205,7 @@ def build_uniform_report(analysis: dict[str, Any]) -> dict[str, Any]:
 
     # Section coverage quality_report (6 core sections)
     section_flags = {
-        "executive_summary": bool(summary or executive_points),
+        "executive_summary": True,
         "funnel": bool(funnel.get("unique_fetched")),
         "distributions": bool(regions or industries),
         "core_prospects": bool(analysis["core_prospects"]),
@@ -244,12 +231,12 @@ def build_uniform_report(analysis: dict[str, Any]) -> dict[str, Any]:
         for c in analysis["core_prospects"][:20]
     ]
 
-    title_prefix = exec_brief["headline"] if (exec_brief and exec_brief.get("headline")) else f"B2B 目标客户拓展分析报告：{business_desc[:28]}"
+    title_prefix = f"B2B 目标客户拓展分析报告：{business_desc[:28]}"
 
     ft_cnt = int(funnel.get("filter_tagged_count") or 0)
     ft_scope = f"、高筛集合打标 {ft_cnt:,} 家" if ft_cnt > 0 else ""
 
-    return {
+    return refresh_follow_up_summary({
         "report_type": "prospect_mining_analysis",
         "title": title_prefix,
         "subject": {
@@ -258,20 +245,13 @@ def build_uniform_report(analysis: dict[str, Any]) -> dict[str, Any]:
             "keywordType": "business_brief",
             "match_raw": business_desc,
         },
-        "abstract": (
-            f"聚焦「{business_desc}」拓展目标，区域目标市场容量 {pool_disp} 家，本批纳入分析 {uniq:,} 家，"
-            f"沉淀可拓展核心客户 {funnel['core_prospect_count']:,} 家（A 级优先攻坚 {funnel['tier_a_count']:,} 家 / B 级潜力培育 {funnel['tier_b_count']:,} 家），"
-            f"自动隔离同业及渠道主体 {funnel['isolated_count']:,} 家，同步交付可分配跟进的 B2B 目标客户拓展清单 Excel。"
-        ),
-        "summary": summary,
-        "executive_summary": executive_points,
         "metrics": metrics,
         "caliber": {
             "match_target": business_desc,
             "match_type": f"多维企业画像筛选（{tier_cn} / {exp_cn} / {comp_cn}）+ 跨维商业信号交叉验证",
             "data_scope": (
                 f"目标市场池总量 {pool_disp} 家，本批纳入唯一主体 {uniq:,} 家"
-                f"（其中深度画像与风控核验 {funnel.get('enriched_count', uniq):,} 家{ft_scope}，基础名录覆盖 {funnel.get('recall_only_count', 0):,} 家），"
+                f"（其中深度画像与风控核验 {funnel.get('enriched_count', 0):,} 家{ft_scope}，基础名录覆盖 {funnel.get('recall_only_count', 0):,} 家），"
                 f"待扩采余量 {rem_disp} 家。"
             ),
             "products": [f"{p['name']} ({p['product_id']})" for p in products_info],
@@ -301,6 +281,9 @@ def build_uniform_report(analysis: dict[str, Any]) -> dict[str, Any]:
             "distributions": analysis["distributions"],
             "active_strategy": active_strategy,
             "multi_filter_stats": analysis.get("multi_filter_stats") or [],
+            "tam_funnel": tam_funnel,
+            "sourcing_channel_stats": sourcing_stats,
+            "risk_stratification_summary": risk_summary,
             "tag_filter_stats": analysis.get("tag_filter_stats") or [],
             "all_strategy_tiers": {
                 k: {"human_summary": v["human_summary"], "fields_used": v["validation"]["fields_used"]}
@@ -327,7 +310,7 @@ def build_uniform_report(analysis: dict[str, Any]) -> dict[str, Any]:
                 "coverage_pct": coverage_pct,
             },
         },
-    }
+    })
 
 
 def _build_brief_from_args(args: argparse.Namespace) -> dict[str, Any]:
@@ -340,6 +323,25 @@ def _build_brief_from_args(args: argparse.Namespace) -> dict[str, Any]:
             for p in args.exclude_file:
                 extra_excl.extend(load_exclusion_file(Path(p)))
             brief.setdefault("exclusions", []).extend(extra_excl)
+        if args.profile_report:
+            apply_cohort_exclusions(brief, Path(args.profile_report))
+        inc = brief.setdefault("include_signals", {})
+        from profile_bridge import _split_csv_terms
+
+        if getattr(args, "factory_kw", None):
+            inc["factory_keywords"] = _split_csv_terms(args.factory_kw)
+        if getattr(args, "channel_kw", None):
+            inc["channel_keywords"] = _split_csv_terms(args.channel_kw)
+            roles = list(brief.get("target_roles") or ["target_end_user"])
+            if "channel_distributor" not in roles:
+                roles.append("channel_distributor")
+            brief["target_roles"] = roles
+        if getattr(args, "exhibitor_kw", None):
+            inc["exhibitor_keywords"] = _split_csv_terms(args.exhibitor_kw)
+        if getattr(args, "fair_region", None):
+            inc["fair_region"] = str(args.fair_region).strip()
+        if getattr(args, "channel_trade_type", None):
+            inc["channel_trade_type"] = str(args.channel_trade_type).strip()
         return brief
 
     business = args.business or args.enterprise or ""
@@ -365,6 +367,11 @@ def _build_brief_from_args(args: argparse.Namespace) -> dict[str, Any]:
         license_keywords=args.license_kw,
         std_keywords=args.std_kw,
         fair_keywords=args.fair_kw,
+        factory_keywords=getattr(args, "factory_kw", None),
+        channel_keywords=getattr(args, "channel_kw", None),
+        exhibitor_keywords=getattr(args, "exhibitor_kw", None),
+        fair_region=getattr(args, "fair_region", None),
+        channel_trade_type=getattr(args, "channel_trade_type", None),
         min_reg_capital_wan=args.min_capital,
         min_paid_capital_wan=args.min_paid_capital,
         min_scale_staff=args.min_staff,
@@ -387,7 +394,7 @@ def _build_brief_from_args(args: argparse.Namespace) -> dict[str, Any]:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="潜在客户挖掘全流程编排与报告/Excel交付工具（支持多高筛组合查询）")
+    parser = argparse.ArgumentParser(description="潜在客户挖掘全流程编排与 V3 交付工具（HTML 看板 + Word 专报 + 结构化 JSON）")
     parser.add_argument("--run", default="", help="批次目录名（写入 output/<run>/）")
     parser.add_argument("--business", default="", help="自身业务/产品及目标客户画像描述")
     parser.add_argument("--enterprise", default="", help="兼容参数别名（等同于 --business）")
@@ -409,6 +416,12 @@ def main() -> None:
     parser.add_argument("--license-kw", action="append", default=None, help="行政许可内容信号词")
     parser.add_argument("--std-kw", action="append", default=None, help="国家/行业标准标题信号词")
     parser.add_argument("--fair-kw", action="append", default=None, help="行业展会名称信号词")
+    parser.add_argument("--factory-kw", action="append", default=None, help="实体生产工厂定向检索关键词（自动叠加 2D 目标省市）")
+    parser.add_argument("--channel-kw", action="append", default=None, help="渠道/经销/代理定向检索关键词（自动叠加 2D 目标省市）")
+    parser.add_argument("--channel-trade-type", choices=["全部", "内贸", "外贸"], default=None, help="渠道定向检索贸易类型（全部/内贸/外贸）")
+    parser.add_argument("--exhibitor-kw", action="append", default=None, help="行业活跃展商定向检索关键词（按展会行业专题与参展活跃度检索）")
+    parser.add_argument("--fair-region", default=None, help="展商定向检索目标省份（如 '广东'、'上海'；未传时自动取首个 --region 省份简称）")
+    parser.add_argument("--no-tam-sizing", action="store_true", help="跳过区域-行业大盘零导出即时 TAM/SAM 容量摸底（默认自动开启）")
     parser.add_argument("--min-capital", type=float, default=None, help="最低注册资本（万元）")
     parser.add_argument("--min-paid-capital", type=float, default=None, help="最低实缴资本（万元）")
     parser.add_argument("--min-staff", type=int, default=None, help="最低算法估算人员规模（人）")
@@ -431,7 +444,7 @@ def main() -> None:
     parser.add_argument("--min-group-hits", type=int, default=2, help="intersection 严选交集模式最少命中的独立高筛组数")
     parser.add_argument("--single-filter", action="store_true", help="退回单高筛条件组模式（默认自动启用多高筛组合）")
     parser.add_argument("--max-leads", type=int, default=100, help="非全量导出模式下本批最大召回并核验企业数")
-    parser.add_argument("--export-all", action="store_true", help="全量导出命中池至区域分布地图与 Excel（自动多页翻页/异步任务拉取，解除 --max-leads 截断）")
+    parser.add_argument("--export-all", action="store_true", help="全量导出命中池至区域分布地图与结构化清单（自动多页翻页/异步任务拉取，解除 --max-leads 截断）")
     parser.add_argument("--enrich-top", type=int, default=None, help="全量导出时仅对多高筛排序前 K 家单企深度补全（默认 50；0=不调单企补全；-1=全量补全）")
     parser.add_argument(
         "--async-export",
@@ -460,12 +473,14 @@ def main() -> None:
     parser.add_argument("--ai-judgments", default=None, help="宿主大模型输出的 ai-judgments.json 路径")
     parser.add_argument("--web-intel", default=None, help="宿主大模型联网检索输出的 web-intel.json 路径")
     parser.add_argument("--executive-brief", default=None, help="宿主大模型总括 executive-brief.json 路径")
-    parser.add_argument("--output", type=Path, default=None, help="报告 JSON 输出路径")
-    parser.add_argument("--report-output", type=Path, default=None, help="HTML 报告输出路径（同步产出同前缀 .md）")
-    parser.add_argument("--pdf", action="store_true", help="同步导出 A4 PDF（写入同目录 report.pdf）")
-    parser.add_argument("--pdf-output", type=Path, default=None, help="显式指定 A4 PDF 输出路径")
-    parser.add_argument("--xlsx-output", type=Path, default=None, help="6-Sheet Excel 工作簿输出路径")
-    parser.add_argument("--markdown-only", action="store_true", help="仅产出 JSON、Markdown 与 Excel，跳过 HTML 静态图渲染")
+    parser.add_argument("--output", type=Path, default=None, help="结构化报告 JSON 输出路径（默认 report.json）")
+    parser.add_argument("--report-output", type=Path, default=None, help="HTML 报告输出路径（默认 report.html）")
+    parser.add_argument("--docx-output", type=Path, default=None, help="Word (.docx) 专报输出路径（默认同目录自动中文命名）")
+    parser.add_argument("--no-docx", action="store_true", help="跳过 Word (.docx) 专报生成")
+    parser.add_argument("--pdf", action="store_true", help="可选：显式同步导出 A4 PDF（V3 默认不再生成）")
+    parser.add_argument("--pdf-output", type=Path, default=None, help="可选：显式指定 A4 PDF 输出路径")
+    parser.add_argument("--xlsx-output", type=Path, default=None, help="可选：显式指定 6-Sheet Excel 工作簿输出路径（V3 默认不再生成）")
+    parser.add_argument("--markdown-only", action="store_true", help="兼容模式：仅产出 JSON 与 Markdown，跳过 HTML 与 Word 渲染")
     args = parser.parse_args()
 
     brief = _build_brief_from_args(args)
@@ -505,6 +520,8 @@ def main() -> None:
                     for k, v in compiled["tiers"].items()
                 },
                 "simple_filter_fallback": compiled["simple_filter_fallback"],
+                "tam_funnel_queries": compiled["tam_funnel_queries"],
+                "dedicated_sourcing_queries": compiled["dedicated_sourcing_queries"],
                 "auxiliary_queries": compiled["auxiliary_queries"],
             }, ensure_ascii=False, indent=2))
             return
@@ -526,6 +543,7 @@ def main() -> None:
                         composite_mode=args.composite_mode,
                         min_group_hits=args.min_group_hits,
                         multi_filter=not args.single_filter,
+                        enable_tam_sizing=not args.no_tam_sizing,
                     )
 
         preview_res = asyncio.run(_do_preview())
@@ -563,6 +581,7 @@ def main() -> None:
                         tag_by_filter=args.tag_by_filter,
                         enrich_depth=args.enrich_depth,
                         enable_aux_channels=not args.no_aux_channels,
+                        enable_tam_sizing=not args.no_tam_sizing,
                         ai_judgments_raw=ai_judgments_raw,
                         web_intel_raw=web_intel_raw,
                         executive_brief_raw=executive_brief_raw,
@@ -579,6 +598,13 @@ def main() -> None:
             web_intel_raw=web_intel_raw,
             executive_brief_raw=executive_brief_raw,
         )
+
+    import pathlib as _ndg_pl, sys as _ndg_sys
+    _ndg_dir = str(_ndg_pl.Path(__file__).resolve().parent)
+    if _ndg_dir not in _ndg_sys.path:
+        _ndg_sys.path.insert(0, _ndg_dir)
+    from no_data_guard import abort_if_no_data as _abort_if_no_data
+    _abort_if_no_data(analysis, domain_slug="prospect-mining-skill", domain_label="潜在客户挖掘与筛选", is_dry_run=bool(args.dry_run))
 
     # Write AI review pack for host LLM semantic pass
     replay_meta = _build_stage5_replay(
@@ -609,21 +635,31 @@ def main() -> None:
         html_path = run_dir / "report.html"
         md_path = run_dir / "report.md"
 
-    md_path.parent.mkdir(parents=True, exist_ok=True)
-    md_path.write_text(render_markdown(report), encoding="utf-8")
-
     outputs: dict[str, str] = {
         "json": str(json_path),
-        "md": str(md_path),
         "targeting_brief": str(brief_path),
         "ai_review_pack": str(review_pack_path),
     }
 
-    if not args.markdown_only:
+    if args.markdown_only:
+        md_path.parent.mkdir(parents=True, exist_ok=True)
+        md_path.write_text(render_markdown(report), encoding="utf-8")
+        outputs["md"] = str(md_path)
+    else:
         html_path.parent.mkdir(parents=True, exist_ok=True)
         html_doc = render_html(report)
         html_path.write_text(html_doc, encoding="utf-8")
         outputs["html"] = str(html_path)
+        if not args.no_docx:
+            from deliver_prospect_docx import build_prospect_docx, default_docx_filename
+
+            docx_target = (
+                args.docx_output.expanduser().resolve()
+                if args.docx_output
+                else (html_path.parent / default_docx_filename(report))
+            )
+            saved_docx = build_prospect_docx(report, docx_target)
+            outputs["docx"] = str(saved_docx)
         if args.pdf or args.pdf_output:
             from render_report import html_to_pdf
 
@@ -631,14 +667,12 @@ def main() -> None:
             html_to_pdf(html_doc, pdf_target)
             outputs["pdf"] = str(pdf_target)
 
-    xlsx_path = (
-        args.xlsx_output.expanduser().resolve()
-        if args.xlsx_output
-        else (run_dir / f"潜在客户挖掘清单_{run_slug}.xlsx")
-    )
-    write_prospect_workbook(analysis, xlsx_path)
-    outputs["xlsx"] = str(xlsx_path)
+    if args.xlsx_output:
+        xlsx_path = args.xlsx_output.expanduser().resolve()
+        write_prospect_workbook(analysis, xlsx_path)
+        outputs["xlsx"] = str(xlsx_path)
 
+    public_funnel = report["core_analysis"]["funnel"]
     print(json.dumps({
         "ok": True,
         "mode": "live" if (args.live and not args.dry_run) else "dry_run",
@@ -647,8 +681,11 @@ def main() -> None:
         "source_sha256": analysis["source_sha256"],
         "stage5_replay_command": replay_meta["command"],
         "semantic_review": analysis["semantic_review"],
-        "funnel": analysis["funnel"],
-        "async_export_tasks": analysis.get("async_export_tasks") or [],
+        "funnel": public_funnel,
+        "tam_funnel": analysis.get("tam_funnel") or [],
+        "sourcing_channel_stats": analysis.get("sourcing_channel_stats") or [],
+        "risk_stratification_summary": analysis.get("risk_stratification_summary") or {},
+        "async_export_tasks": public_funnel.get("async_export_tasks") or [],
         "tag_filter_stats": analysis.get("tag_filter_stats") or [],
         "quality_report": report["data_source"]["quality_report"],
         "outputs": outputs,
