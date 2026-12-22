@@ -86,6 +86,13 @@
 | 大盘摸底与工厂/渠道/展商多通道拓客 | HTML 交互报告 + Word 专报 + JSON 数据 | 省市大盘容量漏斗、三路通道各自命中范围与近 12 个月风控净筛 |
 | 基于存量客户画像扩量排重 | HTML 交互报告 + Word 专报 + JSON 数据 | 自动排除已合作老客、歧义主体待核提示及高匹配新客清单 |
 
+**快速查看示例交付物**（更多说明见 [示例总览](examples/README.md)）：
+
+| 示例场景 | 快速查看 |
+| --- | --- |
+| B2B 目标客户拓展分析报告：面向广东医疗器械生产工厂、区域渠道商与活跃展商提供精密检 | [HTML](examples/live_gd_med_multichannel/report.html) · [Word](examples/live_gd_med_multichannel/潜在客户挖掘与拓展专报_广东医疗器械生产工厂_区域渠道商与活跃展商.docx) · [JSON](examples/live_gd_med_multichannel/report.json) · [说明](examples/live_gd_med_multichannel/README.md) |
+| 珠三角新能源动力电池与储能制造目标客户拓展分析报告 | [HTML](examples/live_battery_vision_full/report.html) · [Word](examples/live_battery_vision_full/潜在客户挖掘与拓展专报_珠三角新能源动力电池与储能制造.docx) · [JSON](examples/live_battery_vision_full/report.json) · [说明](examples/live_battery_vision_full/README.md) |
+
 ## 💡 使用数据时，请留意
 
 - **匹配分层只决定联系顺序，不预测购买意向。** 工商、资质、招采与招聘等公开记录反映的是客观经营特征，客户当下是否有采购预算或换代需求，仍需首次外联确认。

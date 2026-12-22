@@ -202,6 +202,15 @@ python scripts/deliver_prospect_docx.py output/vision_q4/report.json
 | `ai_review_pack.json` / `targeting_brief.json` | 内部流程文件：含 `source_sha256`、`available_evidence_fields` 及 `stage5_replay.command` 的核查证据包与筛选策略快照 |
 | `.state/prospect-queries.sqlite3` | 本机批次查询账本，记录每次工具调用摘要、缓存结果、`max_calls` 硬上限与 `billing_unknown` 防重发锁定 |
 
+### 快速查看示例交付物
+
+全部业务场景示例成品已整理在 [examples/README.md](examples/README.md)，点击下方链接可直接快速查看：
+
+| 示例场景 | 模式 | 快速查看 |
+| --- | --- | --- |
+| B2B 目标客户拓展分析报告：面向广东医疗器械生产工厂、区域渠道商与活跃展商提供精密检 | `contract_prospect` | [HTML](examples/live_gd_med_multichannel/report.html) · [Word](examples/live_gd_med_multichannel/潜在客户挖掘与拓展专报_广东医疗器械生产工厂_区域渠道商与活跃展商.docx) · [JSON](examples/live_gd_med_multichannel/report.json) · [说明](examples/live_gd_med_multichannel/README.md) |
+| 珠三角新能源动力电池与储能制造目标客户拓展分析报告 | `contract_prospect` | [HTML](examples/live_battery_vision_full/report.html) · [Word](examples/live_battery_vision_full/潜在客户挖掘与拓展专报_珠三角新能源动力电池与储能制造.docx) · [JSON](examples/live_battery_vision_full/report.json) · [说明](examples/live_battery_vision_full/README.md) |
+
 ## 文件、账本与缓存恢复
 
 - **账本与环境绑定**：`.state/prospect-queries.sqlite3` 记录 `backend_identity` 与 `catalog_digest`；若切换连接端点/令牌或修改参数，系统会拒绝跨账本混查以防重复计费，已有导出文件仍可离线打开。
@@ -245,6 +254,8 @@ python -m pytest -q tests/
 ## 延伸阅读
 
 - [使用流程与规范](SKILL.md)
+- [产品介绍与业务场景说明（PRODUCT_README.md）](PRODUCT_README.md)
+- [业务场景示例交付物总览（examples/README.md）](examples/README.md)
 - [执行手册与 JSON 模板](references/host-agent-playbook.md)
 - [236 字段高级筛选 DSL 与多高筛组合指南](references/advanced-filter-dsl.md)
 - [236 字段全量用法手册](references/filter-fields-236.md)

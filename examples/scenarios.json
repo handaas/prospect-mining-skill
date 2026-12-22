@@ -1,0 +1,31 @@
+{
+  "skill": "prospect-mining-skill",
+  "kind": "latest_finalized_examples",
+  "note": "与项目 README、PRODUCT_README 中的业务场景一一对应；早期历史验收归档保留在本地 test-records/。",
+  "scenarios": [
+    {
+      "id": "live_gd_med_multichannel",
+      "mode": "contract_prospect",
+      "title": "B2B 目标客户拓展分析报告：面向广东医疗器械生产工厂、区域渠道商与活跃展商提供精密检",
+      "subject": "面向广东医疗器械生产工厂、区域渠道商与活跃展商提供精密检测与自动化包装解决方案",
+      "collected_at": "2026-12-08",
+      "deliverables": [
+        "report.html",
+        "潜在客户挖掘与拓展专报_广东医疗器械生产工厂_区域渠道商与活跃展商.docx",
+        "report.json"
+      ]
+    },
+    {
+      "id": "live_battery_vision_full",
+      "mode": "contract_prospect",
+      "title": "珠三角新能源动力电池与储能制造目标客户拓展分析报告",
+      "subject": "为珠三角新能源动力电池及储能模组制造工厂提供工业视觉质检与缺陷检测设备",
+      "collected_at": "2026-12-07",
+      "deliverables": [
+        "report.html",
+        "潜在客户挖掘与拓展专报_珠三角新能源动力电池与储能制造.docx",
+        "report.json"
+      ]
+    }
+  ]
+}
